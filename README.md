@@ -24,7 +24,7 @@ Known limit: a member with a second forum account can look at the answers first.
 
 ## Put it live
 
-1. **Database.** Wrangler needs Node 22.19 or later. On SVMM, the first line below selects the Homebrew version for this terminal only. In this folder:
+1. **Database.** Wrangler needs Node 22.19 or later. If your default Node is older and you have a newer one from Homebrew, the first line below selects it for this terminal only. In this folder:
    ```sh
    export PATH="/opt/homebrew/bin:$PATH"
    npm install
@@ -52,8 +52,7 @@ Known limit: a member with a second forum account can look at the answers first.
    [/wrap]
    ```
    Members see the text in the middle only when the component is off.
-6. **Quiz.** Open `https://quiz.eurth.org/staff`, paste the quiz text and publish it. The 2027 text is `claude/eurth-quiz/quiz-2027-tiers.md` in the Claude project.
-
+6. **Quiz.** Open `https://quiz.eurth.org/staff`, paste the quiz text and publish it.
 7. **Badges** (optional). See [Badges](#badges).
 
 **Never put a quiz text in this repo.** It contains the right answers, and members can read a public repo. `.gitignore` keeps out files named `quiz-*.md`.
