@@ -82,6 +82,8 @@ Geography: ![Map of Eurth](https://eurth.org/uploads/.../geography.jpg)
 
 The server awards badges on the forum after the last page of a level. The player does not wait for it. If the forum does not answer, the server tries again every 15 minutes. The staff page shows how many badges are given, how many failed, and the error.
 
+Live since 29 December 2026, in the badge group "Quiz": The Quizzer (152, bronze, Easy), The Quiz Whiz (153, silver, Normal) and The Big Fat Brain (154, gold, Hard). All use the icon `circle-question`; Discourse colours it by badge type. To set up badges again:
+
 1. Make the badges in Admin > Badges. Leave "can be granted multiple times" **off**, or a second try gives the badge twice.
 2. Admin > API > New API key: user level "Single user", user `system`, scope `badges: assign badge to user` only. Leave the field for the username empty.
 3. Add the new table, set the key and put the badge numbers in `wrangler.jsonc`. The number is in the address of the badge: `/admin/badges/101`.

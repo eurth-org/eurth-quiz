@@ -7,7 +7,7 @@
   "vars": {
     "FORUM_URL": "https://eurth.org",
     // Badge numbers from Admin > Badges. Names: Easy, Normal, Medium, Hard, perfect, all. See src/badges.js.
-    "BADGES": {}
+    "BADGES": { "Easy": 152, "Normal": 153, "Hard": 154 } // The Quizzer, The Quiz Whiz, The Big Fat Brain
   },
   "triggers": { "crons": ["*/15 * * * *"] }, // tries the badges again that are not awarded yet
   "d1_databases": [

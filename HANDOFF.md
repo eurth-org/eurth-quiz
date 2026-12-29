@@ -32,7 +32,7 @@ For the Claude Code session that takes over this repo. Read `README.md` first: i
 ## To do
 
 1. **Header pictures** for the seven categories: Geography, History, Politics, Economy, Demographics, Culture, OOC. Orioni makes them. Upload them to the forum and add one line per category above question 1: `Geography: ![Map of Eurth](https://...)`.
-2. **Badges**: the code is ready (`src/badges.js`) and off. Still to do: agree on the list, make the badges and the key, and follow "Badges" in the README. The plan was:
+2. **Badges**: done and live, see "Badges" in the README. Still to do: play one level on the real forum and check that the badge arrives. The plan was:
    - Orioni makes the badges in Admin > Badges, and an API key with only the scope `badges: assign badge to user`. The key goes in the Worker as a secret, for example `DISCOURSE_BADGE_KEY`.
    - After the last page of a level: `POST https://eurth.org/user_badges.json` with `username` and `badge_id`, in `ctx.waitUntil`, so a slow forum never delays the result. Log failures, and make it possible to try again.
    - Practice must never award a badge.

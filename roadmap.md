@@ -2,7 +2,6 @@
 
 ## Next
 
-- Agree on the list of badges, make them in Discourse, and switch them on (README, "Badges").
 - Header pictures for the seven categories: Geography, History, Politics, Economy, Demographics, Culture, OOC.
 - Publish the 2027 quiz and open the topic for members.
 - Test on the forum as a normal member, on a phone, and with the theme Horizon.
@@ -10,7 +9,8 @@
 
 ## Server update (29 December 2026)
 
-- Badges on the forum for a finished level, a perfect level and a finished quiz. Failed badges are tried again every 15 minutes, and the staff page shows them. Off until a key and badge numbers are set.
+- Three badges on the forum for finishing a level: The Quizzer (Easy), The Quiz Whiz (Normal) and The Big Fat Brain (Hard). Failed badges are tried again every 15 minutes, and the staff page shows them.
+- The code can also award badges for all right in a level and for all levels finished. They are not in use.
 
 ## 1.2.0 (29 December 2026)
 
