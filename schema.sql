@@ -28,3 +28,14 @@ CREATE TABLE IF NOT EXISTS attempts (
   PRIMARY KEY (edition_id, user_id, level)
 );
 CREATE INDEX IF NOT EXISTS ranking ON attempts (edition_id, level, score DESC, ms);
+
+-- Badges sent to the forum. No awarded_at: it failed, and the server tries it again.
+CREATE TABLE IF NOT EXISTS awards (
+  edition_id INTEGER NOT NULL REFERENCES editions(id),
+  user_id INTEGER NOT NULL,
+  badge_id INTEGER NOT NULL,     -- the number of the badge in Discourse
+  tries INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  awarded_at TEXT,
+  PRIMARY KEY (edition_id, user_id, badge_id)
+);

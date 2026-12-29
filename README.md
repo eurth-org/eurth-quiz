@@ -17,6 +17,7 @@ A quiz inside a topic on [eurth.org](https://eurth.org). It has two parts:
 - The server sends one page at a time. Nobody can read ahead, go back or change an answer.
 - Players see right, wrong and the correct answers only after they finish a level.
 - A new edition gives everybody a new scored try. Old leaderboards stay.
+- A finished level can give a badge on the forum. Practice never does.
 
 Known limit: a member with a second forum account can look at the answers first.
 
@@ -52,6 +53,8 @@ Known limit: a member with a second forum account can look at the answers first.
    Members see the text in the middle only when the component is off.
 6. **Quiz.** Open `https://quiz.eurth.org/staff`, paste the quiz text and publish it. The 2027 text is `claude/eurth-quiz/quiz-2027-tiers.md` in the Claude project.
 
+7. **Badges** (optional). See [Badges](#badges).
+
 **Never put a quiz text in this repo.** It contains the right answers, and members can read a public repo. `.gitignore` keeps out files named `quiz-*.md`.
 
 ## Write a quiz
@@ -75,12 +78,43 @@ Geography: ![Map of Eurth](https://eurth.org/uploads/.../geography.jpg)
 - **Correct the live quiz:** repairs a mistake and counts all saved scores again.
 - **Remove my own scores:** for staff who tested the live quiz.
 
+## Badges
+
+The server awards badges on the forum after the last page of a level. The player does not wait for it. If the forum does not answer, the server tries again every 15 minutes. The staff page shows how many badges are given, how many failed, and the error.
+
+1. Make the badges in Admin > Badges. Leave "can be granted multiple times" **off**, or a second try gives the badge twice.
+2. Admin > API > New API key: user level "Single user", user `system`, scope `badges: assign badge to user` only. Leave the field for the username empty.
+3. Add the new table, set the key and put the badge numbers in `wrangler.jsonc`. The number is in the address of the badge: `/admin/badges/101`.
+   ```sh
+   npx wrangler d1 execute eurth-quiz --remote --file schema.sql
+   npx wrangler secret put DISCOURSE_BADGE_KEY
+   ```
+   ```jsonc
+   "BADGES": { "Easy": 101, "Normal": 102, "Hard": 103, "perfect": 104, "all": 105 }
+   ```
+4. `npx wrangler deploy`. Run `schema.sql` before this step, or the staff page does not work.
+
+| Name | The member gets the badge for |
+|---|---|
+| `Easy`, `Normal`, `Medium`, `Hard` | finishing that level |
+| `perfect` | every answer right in a level |
+| `all` | finishing every level |
+
+Leave a name out, and it gives no badge. Members who finished before you made a badge get it later, as long as that edition is live. The server never takes a badge away. For a badge per year, make new badges and change the numbers when you publish the new edition.
+
 ## What is saved
 
-Per member, edition and level: member number, username, answers, score, start time and the time of each page. No e-mail address. One session cookie on `quiz.eurth.org`, for 30 days.
+Per member, edition and level: member number, username, answers, score, start time and the time of each page. No e-mail address. Per badge: member number, badge number, time and the last error. One session cookie on `quiz.eurth.org`, for 30 days.
 
-To delete one member: `npx wrangler d1 execute eurth-quiz --remote --command "DELETE FROM attempts WHERE user_id = 123"`.
+To delete one member: `npx wrangler d1 execute eurth-quiz --remote --command "DELETE FROM attempts WHERE user_id = 123; DELETE FROM awards WHERE user_id = 123"`.
 
 ## Test
 
-`npm test` checks the reader and the scoring.
+`npm test` checks the reader, the scoring and the rules for the badges.
+
+## Release
+
+1. Update [roadmap.md](roadmap.md) in the same commit as the change.
+2. `npm test`.
+3. Changed `schema.sql`? Run it on the live database first.
+4. `npx wrangler deploy` for the server. For the component: raise `theme_version` in `about.json`, push, and update it in the admin panel.

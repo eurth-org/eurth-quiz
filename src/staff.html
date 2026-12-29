@@ -19,6 +19,7 @@ pre{background:var(--soft);padding:12px;border-radius:6px;overflow:auto}:focus-v
 <body><main>
 <h1>Quiz editor</h1>
 <p id="state">Loading…</p>
+<p id="badges"></p>
 <details><summary>How to write a quiz</summary>
 <pre># Big Fat Quiz of Eurth 2027
 A short introduction.
@@ -55,6 +56,8 @@ function errors(list) { $('errors').replaceChildren(...list.map((e) => node('li'
 function state(s) {
   live = s.live;
   $('state').textContent = live ? `Live now: “${live.title}”, published ${new Date(live.published_at).toLocaleDateString('en-GB')}, ${s.players} ${s.players === 1 ? 'player' : 'players'}.` : 'There is no live quiz yet.';
+  const b = s.badges;
+  $('badges').textContent = !b.on ? 'Badges are off.' : `Badges: ${b.given} given, ${b.failed} failed.${b.failed ? ` The server tries again every 15 minutes. Error: ${b.error}` : ''}`;
   buttons();
 }
 function buttons() { $('publish').disabled = !valid; $('correct').disabled = !valid || !live; $('load').disabled = $('reset').disabled = !live; }

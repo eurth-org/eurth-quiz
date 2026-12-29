@@ -4,11 +4,16 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-12-29",
   "routes": [{ "pattern": "quiz.eurth.org", "custom_domain": true }],
-  "vars": { "FORUM_URL": "https://eurth.org" },
+  "vars": {
+    "FORUM_URL": "https://eurth.org",
+    // Badge numbers from Admin > Badges. Names: Easy, Normal, Medium, Hard, perfect, all. See src/badges.js.
+    "BADGES": {}
+  },
+  "triggers": { "crons": ["*/15 * * * *"] }, // tries the badges again that are not awarded yet
   "d1_databases": [
     { "binding": "DB", "database_name": "eurth-quiz", "database_id": "81d96ef5-21b8-4fb0-ada2-99eb7fbe730a" }
   ],
   "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }],
   "observability": { "enabled": true, "traces": { "enabled": true } }
-  // Secret, set with: npx wrangler secret put DISCOURSE_CONNECT_SECRET
+  // Secrets, set with: npx wrangler secret put DISCOURSE_CONNECT_SECRET (sign-in) and DISCOURSE_BADGE_KEY (badges)
 }

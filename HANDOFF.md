@@ -32,14 +32,14 @@ For the Claude Code session that takes over this repo. Read `README.md` first: i
 ## To do
 
 1. **Header pictures** for the seven categories: Geography, History, Politics, Economy, Demographics, Culture, OOC. Orioni makes them. Upload them to the forum and add one line per category above question 1: `Geography: ![Map of Eurth](https://...)`.
-2. **Badges**, awarded automatically when a member finishes a level. Discourse cannot see this database, so the Worker must award them:
+2. **Badges**: the code is ready (`src/badges.js`) and off. Still to do: agree on the list, make the badges and the key, and follow "Badges" in the README. The plan was:
    - Orioni makes the badges in Admin > Badges, and an API key with only the scope `badges: assign badge to user`. The key goes in the Worker as a secret, for example `DISCOURSE_BADGE_KEY`.
    - After the last page of a level: `POST https://eurth.org/user_badges.json` with `username` and `badge_id`, in `ctx.waitUntil`, so a slow forum never delays the result. Log failures, and make it possible to try again.
    - Practice must never award a badge.
    - Agree on the list with Orioni first. Ideas: finished Easy, Normal or Hard; all right in a level; finished all three levels; first place when an edition ends.
 3. **Test on the real forum** as a normal member, on a phone, and with the theme Horizon.
-4. **Replace the old link** `bit.ly/bfq-eurth`: the Google Form behind it is gone.
+4. **Replace the old link** `bit.ly/bfq-eurth`: the Google Form behind it is gone. It is in two posts: `/t/18341/1` and `/t/6122/70`.
 
 ## Browser test
 
-`local-test/` is not in git. It has the browser test of the first session (`e2e2.py`, 51 checks, Playwright), a stand-in for the forum (`forum.mjs`) and `run2.sh`. The paths in these files are from another computer: change them first.
+`local-test/` is not in git. Run `bash local-test/run2.sh` (about 40 seconds; needs Google Chrome and uv). It starts a stand-in for the forum (`forum.mjs`) and a local Worker. Then it runs the browser test (`e2e2.py`, 51 checks, with the older 63 questions in `quiz-test-63.md`) and the badge test (`badges.test.mjs`, 11 checks). The current 2027 text is `quiz-2027-tiers.md`.

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "test": "node --test server-test/parse.test.js"
+    "test": "node --test server-test/*.test.js"
   },
   "devDependencies": { "wrangler": "^4" }
 }

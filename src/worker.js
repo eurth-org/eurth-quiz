@@ -8,10 +8,13 @@
 // GET  /api/leaderboard?edition&level   the top 20 and your own place; level=overall adds the levels up
 // GET  /login, /callback        sign-in with your eurth.org account
 // GET  /staff                   where staff write and publish a quiz (GET/POST /api/staff)
+//
+// Every 15 minutes, the server tries the badges again that are not awarded yet (src/badges.js).
 
 import STAFF from './staff.html';
 import { parseQuiz, levelsOf, atLevel, pageAt, pagesOf, publicPage, isOption, grade } from './parse.js';
 import { session, isFreshStaff, login, callback } from './auth.js';
+import { award, badgeState } from './badges.js';
 
 const MAX_BODY = 200_000;
 const now = () => new Date().toISOString();
@@ -92,7 +95,7 @@ async function start(request, env, me) {
   return respond(progress(await attempt(env, live.id, me.id, body.level), quiz, questions));
 }
 
-async function answer(request, env, me) {
+async function answer(request, env, ctx, me) {
   const body = await readBody(request);
   const { stop, live, quiz, questions } = await openLevel(env, me, body?.edition ?? null, body?.level);
   if (stop) return stop;
@@ -107,8 +110,10 @@ async function answer(request, env, me) {
   const answers = [...JSON.parse(row.answers), ...given.map((option) => [option, ms])];
   const last = answers.length === questions.length;
   const score = last ? grade(questions, answers.map(([option]) => option)).score : null;
-  await env.DB.prepare('UPDATE attempts SET answers = ?1, position = ?8, ms = ?2, score = ?3 WHERE edition_id = ?4 AND user_id = ?5 AND level = ?6 AND position = ?7')
+  const saved = await env.DB.prepare('UPDATE attempts SET answers = ?1, position = ?8, ms = ?2, score = ?3 WHERE edition_id = ?4 AND user_id = ?5 AND level = ?6 AND position = ?7')
     .bind(JSON.stringify(answers), last ? ms : null, score, live.id, me.id, body.level, row.position, answers.length).run();
+  // After the response, so a slow forum never delays the result.
+  if (last && saved.meta.changes) ctx.waitUntil(award(env, me.id).catch((e) => console.error(JSON.stringify({ badges: me.id, error: String(e?.stack || e) }))));
   return respond(progress(await attempt(env, live.id, me.id, body.level), quiz, questions));
 }
 
@@ -169,14 +174,18 @@ async function staffState(env) {
   const [live, draft] = await Promise.all([edition(env, 'live'), edition(env, 'draft')]);
   const show = (e) => e && { id: e.id, title: e.title, source: e.source, updated_by: e.updated_by, updated_at: e.updated_at, published_at: e.published_at };
   const n = live ? (await env.DB.prepare('SELECT COUNT(DISTINCT user_id) AS n FROM attempts WHERE edition_id = ?1').bind(live.id).first()).n : 0;
-  return { live: show(live), draft: show(draft), players: n };
+  return { live: show(live), draft: show(draft), players: n, badges: await badgeState(env, live?.id) };
 }
 
 async function staffSave(request, env, me) {
   const body = await readBody(request);
   if (!body || !['check', 'draft', 'publish', 'correct', 'reset'].includes(body.action)) return respond({ error: 'Unknown action.' }, 400);
   if (body.action === 'reset') { // a staff member removes their own test scores from the live quiz
-    await env.DB.prepare("DELETE FROM attempts WHERE user_id = ?1 AND edition_id = (SELECT id FROM editions WHERE status = 'live')").bind(me.id).run();
+    const mine = "WHERE user_id = ?1 AND edition_id = (SELECT id FROM editions WHERE status = 'live')";
+    await env.DB.batch([
+      env.DB.prepare(`DELETE FROM attempts ${mine}`).bind(me.id),
+      env.DB.prepare(`DELETE FROM awards ${mine} AND awarded_at IS NULL`).bind(me.id), // a badge that is given stays
+    ]);
     return respond({ ok: true, ...(await staffState(env)) });
   }
   const { quiz, errors } = parseQuiz(body.source);
@@ -218,7 +227,7 @@ async function staffSave(request, env, me) {
   return respond({ ok: true, ...(await staffState(env)) });
 }
 
-async function route(request, env, url) {
+async function route(request, env, ctx, url) {
   const path = url.pathname;
   const method = request.method;
   if (path === '/login' && method === 'GET') return login(url, env);
@@ -234,7 +243,7 @@ async function route(request, env, url) {
   }
   if (path === '/api/quiz' && method === 'GET') return getQuiz(env, me);
   if (path === '/api/start' && method === 'POST') return start(request, env, me);
-  if (path === '/api/answer' && method === 'POST') return answer(request, env, me);
+  if (path === '/api/answer' && method === 'POST') return answer(request, env, ctx, me);
   if (path === '/api/review' && method === 'GET') return review(url, env, me);
   if (path === '/api/practice' && ['GET', 'POST'].includes(method)) return practice(request, url, env, me);
   if (path === '/api/leaderboard' && method === 'GET') return leaderboard(url, env, me);
@@ -248,7 +257,10 @@ async function route(request, env, url) {
 }
 
 export default {
-  async fetch(request, env) {
+  async scheduled(_event, env) {
+    await award(env);
+  },
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const origin = request.headers.get('origin');
     const forum = new URL(env.FORUM_URL).origin;
@@ -258,7 +270,7 @@ export default {
     else if (!['GET', 'HEAD'].includes(request.method) && !allowed) response = respond({ error: 'Not allowed' }, 403);
     else if (!env.DISCOURSE_CONNECT_SECRET) response = respond({ error: 'The quiz server has no secret yet.' }, 503);
     else {
-      try { response = await route(request, env, url); } catch (e) {
+      try { response = await route(request, env, ctx, url); } catch (e) {
         console.error(JSON.stringify({ path: url.pathname, error: String(e?.stack || e) }));
         response = respond({ error: 'The quiz server had a problem. Try again.' }, 500);
       }
