@@ -64,7 +64,7 @@ export async function callback(request, url, env) {
   if (user.get('nonce') !== ticket.nonce || !Number.isInteger(id) || id <= 0) return null;
   const now = Math.floor(Date.now() / 1000);
   // A member who changed their username keeps their scores under the new name.
-  await env.DB.prepare('UPDATE scores SET username = ?1 WHERE user_id = ?2 AND username != ?1').bind(user.get('username'), id).run();
+  await env.DB.prepare('UPDATE attempts SET username = ?1 WHERE user_id = ?2 AND username != ?1').bind(user.get('username'), id).run();
   const value = await seal(secret, 'session', {
     id, username: user.get('username'), staff: user.get('admin') === 'true' || user.get('moderator') === 'true', iat: now, exp: now + 30 * DAY,
   });

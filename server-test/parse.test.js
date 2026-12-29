@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseQuiz, publicQuiz, grade } from '../src/parse.js';
+import { parseQuiz, publicQuestion, grade, levelsOf, atLevel } from '../src/parse.js';
 
 const good = '# Quiz 2027\nHello.\n\n1. One?\n- a\n+ b\n> Because.\n\n2. Two?\n![Map](https://eurth.org/m.png)\n+ c\n- d\n';
 
@@ -9,12 +9,12 @@ test('reads a good quiz', () => {
   assert.deepEqual(errors, []);
   assert.equal(quiz.title, 'Quiz 2027');
   assert.equal(quiz.intro, 'Hello.');
-  assert.deepEqual(quiz.questions[0], { text: 'One?', image: null, options: ['a', 'b'], answer: 1, note: 'Because.' });
+  assert.deepEqual(quiz.questions[0], { level: '', category: '', text: 'One?', image: null, options: ['a', 'b'], answer: 1, note: 'Because.' });
   assert.equal(quiz.questions[1].image.src, 'https://eurth.org/m.png');
 });
 test('Windows line ends give the same quiz', () => assert.deepEqual(parseQuiz(good.replace(/\n/g, '\r\n')), parseQuiz(good)));
 test('the public quiz has no answers', () => {
-  const text = JSON.stringify(publicQuiz(parseQuiz(good).quiz));
+  const text = JSON.stringify(parseQuiz(good).quiz.questions.map(publicQuestion));
   assert.ok(!/answer|note|Because/.test(text));
 });
 test('finds mistakes', () => {
@@ -28,9 +28,21 @@ test('finds mistakes', () => {
   has('# T\n\nQ?\n![x](javascript:alert(1))\n- a\n+ b', /https/);
   has('# T\n\nQ?\n- a\n+ b\n\nForgotten?', /no answers/);
 });
+const levels = '# T\n\n1. Hard · Culture: Rye: which nation?\n- a\n+ b\n\n2. Easy · OOC: Two?\n+ a\n- b\n\n3. easy · Three: or four?\n+ a\n- b\n';
+test('reads levels and categories', () => {
+  const { quiz, errors } = parseQuiz(levels);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(levelsOf(quiz), ['Easy', 'Hard']);
+  assert.deepEqual(quiz.questions.map((q) => [q.level, q.category, q.text]), [['Hard', 'Culture', 'Rye: which nation?'], ['Easy', 'OOC', 'Two?'], ['Easy', 'Three', 'or four?']]);
+  assert.equal(atLevel(quiz, 'Easy').length, 2);
+  assert.deepEqual(levelsOf(parseQuiz(good).quiz), ['']);
+});
+test('a level on some questions only is a mistake', () => {
+  assert.ok(parseQuiz(levels + '\n4. No level?\n+ a\n- b').errors.some((e) => /Question 4: the level is missing/.test(e)));
+});
 test('grades', () => {
-  const { quiz } = parseQuiz(good);
-  assert.equal(grade(quiz, [1, 0]).score, 2);
-  assert.equal(grade(quiz, [0, 0]).score, 1);
-  for (const bad of [null, [], [1], [1, 2], [1, '0'], [1, null], [1, 0, 0], [-1, 0]]) assert.equal(grade(quiz, bad), null);
+  const { questions } = parseQuiz(good).quiz;
+  assert.equal(grade(questions, [1, 0]).score, 2);
+  assert.equal(grade(questions, [0, 0]).score, 1);
+  for (const bad of [null, [], [1], [1, 2], [1, '0'], [1, null], [1, 0, 0], [-1, 0]]) assert.equal(grade(questions, bad), null);
 });

@@ -8,10 +8,13 @@ A quiz inside a topic on [eurth.org](https://eurth.org). It has two parts:
 ## Rules of the game
 
 - Members play with their forum account. The server knows them through DiscourseConnect.
-- The first try in each edition counts for the leaderboard. After that, a member can practise as often as they like. Practice is not saved.
-- Players see right, wrong and the correct answers only after they finish.
+- A quiz can have three levels: Easy, Normal and Hard. Each level has its own leaderboard. The overall leaderboard adds them up.
+- A member has one scored try per level, per edition. After that, they can practise. Practice is not saved.
+- The most right answers win. With the same number, the shortest time wins.
+- The server keeps the time, from Start to the last answer. The clock does not stop when a player closes the page.
+- The server sends one question at a time. Nobody can read ahead, go back or change an answer.
+- Players see right, wrong and the correct answers only after they finish a level.
 - A new edition gives everybody a new scored try. Old leaderboards stay.
-- Same score: the member who finished first is higher.
 
 Known limit: a member with a second forum account can look at the answers first.
 
@@ -45,7 +48,7 @@ Known limit: a member with a second forum account can look at the answers first.
    [/wrap]
    ```
    Members see the text in the middle only when the component is off.
-6. **Quiz.** Open `https://quiz.eurth.org/staff`, paste the quiz text and publish it. The 2027 text is `claude/eurth-quiz/quiz-2027.md` in the Claude project.
+6. **Quiz.** Open `https://quiz.eurth.org/staff`, paste the quiz text and publish it. The 2027 text is `claude/eurth-quiz/quiz-2027-tiers.md` in the Claude project.
 
 **Never put a quiz text in this repo.** It contains the right answers, and members can read a public repo. `.gitignore` keeps out files named `quiz-*.md`.
 
@@ -55,23 +58,24 @@ Known limit: a member with a second forum account can look at the answers first.
 # Big Fat Quiz of Eurth 2027
 A short introduction.
 
-1. In which year did our community start?
+1. Easy · OOC: In which year did our community start?
 - 2002
 + 2004
 - 2009
 > An explanation, shown after the quiz.
 ```
 
-`+` is the right answer, `-` is a wrong answer. A picture goes on its own line: `![What it shows](https://...)`.
+`+` is the right answer, `-` is a wrong answer. Start each question with its level, a middle dot and its category. Use a level on every question or on none. A picture goes on its own line: `![What it shows](https://...)`.
 
 - **Publish as a new edition:** new questions, new leaderboard.
 - **Correct the live quiz:** repairs a mistake and counts all saved scores again.
+- **Remove my own scores:** for staff who tested the live quiz.
 
 ## What is saved
 
-Per member and edition: member number, username, answers, score and time. No e-mail address. One session cookie on `quiz.eurth.org`, for 30 days.
+Per member, edition and level: member number, username, answers, score, start time and the time of each answer. No e-mail address. One session cookie on `quiz.eurth.org`, for 30 days.
 
-To delete one member: `npx wrangler d1 execute eurth-quiz --remote --command "DELETE FROM scores WHERE user_id = 123"`.
+To delete one member: `npx wrangler d1 execute eurth-quiz --remote --command "DELETE FROM attempts WHERE user_id = 123"`.
 
 ## Test
 

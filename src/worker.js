@@ -1,13 +1,16 @@
 // Big Fat Quiz of Eurth (quiz.eurth.org): the server behind the quiz in the forum topic.
 //
-// GET  /api/quiz                the live quiz without its answers, and your saved result
-// POST /api/submit              checks your answers; the first attempt per edition is saved
-// GET  /api/leaderboard?edition the top 20 and your own place
+// GET  /api/quiz                the levels of the live quiz, and how far you are
+// POST /api/start               starts your scored attempt at a level, and the clock
+// POST /api/answer              saves one answer and gives the next question, or the result
+// GET  /api/review?level        your saved result, after you finish
+// GET/POST /api/practice        play a finished level again, without a score
+// GET  /api/leaderboard?edition&level   the top 20 and your own place; level=overall adds the levels up
 // GET  /login, /callback        sign-in with your eurth.org account
 // GET  /staff                   where staff write and publish a quiz (GET/POST /api/staff)
 
 import STAFF from './staff.html';
-import { parseQuiz, publicQuiz, grade } from './parse.js';
+import { parseQuiz, levelsOf, atLevel, publicQuestion, isOption, grade } from './parse.js';
 import { session, isFreshStaff, login, callback } from './auth.js';
 
 const MAX_BODY = 200_000;
@@ -29,64 +32,146 @@ async function readBody(request) {
 }
 
 const edition = (env, status) => env.DB.prepare('SELECT * FROM editions WHERE status = ?1').bind(status).first();
-const myScore = (env, id, user) => env.DB.prepare('SELECT * FROM scores WHERE edition_id = ?1 AND user_id = ?2').bind(id, user).first();
+const attempt = (env, id, user, level) => env.DB.prepare('SELECT * FROM attempts WHERE edition_id = ?1 AND user_id = ?2 AND level = ?3').bind(id, user, level).first();
+const chosen = (row) => JSON.parse(row.answers).map(([option]) => option);
+const NEW_QUIZ = { error: 'A new quiz is live. Load the page again.', reload: true };
 
 async function getQuiz(env, me) {
   const live = await edition(env, 'live');
   const who = me ? { username: me.username, staff: me.staff } : null;
   if (!live) return respond({ me: who, edition: null });
   const quiz = JSON.parse(live.quiz);
-  const [mine, players] = await Promise.all([
-    me ? myScore(env, live.id, me.id) : null,
-    env.DB.prepare('SELECT COUNT(*) AS n FROM scores WHERE edition_id = ?1').bind(live.id).first(),
+  const [counts, mine] = await env.DB.batch([
+    env.DB.prepare('SELECT level, COUNT(*) AS n FROM attempts WHERE edition_id = ?1 AND ms IS NOT NULL GROUP BY level').bind(live.id),
+    env.DB.prepare('SELECT level, position, score, ms FROM attempts WHERE edition_id = ?1 AND user_id = ?2').bind(live.id, me?.id ?? 0),
   ]);
-  const open = publicQuiz(quiz);
   return respond({
     me: who,
-    edition: { id: live.id, title: open.title, intro: open.intro, count: open.questions.length, players: players.n, published_at: live.published_at },
-    questions: me ? open.questions : null,
-    result: mine ? grade(quiz, JSON.parse(mine.answers)) : null,
+    edition: { id: live.id, title: quiz.title, intro: quiz.intro },
+    levels: levelsOf(quiz).map((name) => {
+      const row = mine.results.find((r) => r.level === name);
+      return {
+        name,
+        count: atLevel(quiz, name).length,
+        players: counts.results.find((r) => r.level === name)?.n ?? 0,
+        state: !row ? 'new' : row.ms === null ? 'started' : 'done',
+        position: row?.position ?? 0, score: row?.score ?? null, ms: row?.ms ?? null,
+      };
+    }),
   });
 }
 
-async function submit(request, env, me) {
-  if (!me) return respond({ error: 'Sign in first.' }, 401);
-  const body = await readBody(request);
+// Finds the live quiz and the questions of one level, or gives the answer to send back.
+async function openLevel(env, me, editionId, level) {
+  if (!me) return { stop: respond({ error: 'Sign in first.' }, 401) };
   const live = await edition(env, 'live');
-  if (!live || body?.edition !== live.id) return respond({ error: 'A new quiz is live. Load the page again.', reload: true }, 409);
-  const result = grade(JSON.parse(live.quiz), body.answers);
-  if (!result) return respond({ error: 'Answer every question first.' }, 400);
-  // The table allows one row per member per edition, so only the first attempt counts,
-  // also when two attempts arrive at the same moment.
-  const saved = await env.DB.prepare(`INSERT INTO scores (edition_id, user_id, username, answers, score, total, finished_at)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (edition_id, user_id) DO NOTHING`)
-    .bind(live.id, me.id, me.username, JSON.stringify(body.answers), result.score, result.total, now()).run();
-  return respond({ ...result, ranked: saved.meta.changes === 1 });
+  if (!live || (editionId !== undefined && editionId !== live.id)) return { stop: respond(NEW_QUIZ, 409) };
+  const questions = atLevel(JSON.parse(live.quiz), typeof level === 'string' ? level : null);
+  if (!questions.length) return { stop: respond({ error: 'This level does not exist.' }, 400) };
+  return { live, questions };
+}
+
+// Where the player is: the next question with the clock, or the final result.
+function progress(row, questions) {
+  if (row.ms !== null) return { done: true, ms: row.ms, ...grade(questions, chosen(row)) };
+  return { done: false, position: row.position, total: questions.length, elapsed: Date.now() - row.started_at, question: publicQuestion(questions[row.position]) };
+}
+
+async function start(request, env, me) {
+  const body = await readBody(request);
+  const { stop, live, questions } = await openLevel(env, me, body?.edition ?? null, body?.level);
+  if (stop) return stop;
+  // One attempt per level: a second start, or a reload, continues the first one and its clock.
+  await env.DB.prepare('INSERT INTO attempts (edition_id, user_id, level, username, started_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING')
+    .bind(live.id, me.id, body.level, me.username, Date.now()).run();
+  return respond(progress(await attempt(env, live.id, me.id, body.level), questions));
+}
+
+async function answer(request, env, me) {
+  const body = await readBody(request);
+  const { stop, live, questions } = await openLevel(env, me, body?.edition ?? null, body?.level);
+  if (stop) return stop;
+  const row = await attempt(env, live.id, me.id, body.level);
+  if (!row) return respond({ error: 'Start the level first.' }, 400);
+  // An answer that arrives twice (a bad connection) changes nothing: go on from where the player is.
+  if (row.ms !== null || body.position !== row.position) return respond(progress(row, questions));
+  if (!isOption(questions[row.position], body.answer)) return respond({ error: 'Choose an answer first.' }, 400);
+  const ms = Date.now() - row.started_at;
+  const answers = [...JSON.parse(row.answers), [body.answer, ms]];
+  const last = answers.length === questions.length;
+  const score = last ? grade(questions, answers.map(([option]) => option)).score : null;
+  await env.DB.prepare('UPDATE attempts SET answers = ?1, position = position + 1, ms = ?2, score = ?3 WHERE edition_id = ?4 AND user_id = ?5 AND level = ?6 AND position = ?7')
+    .bind(JSON.stringify(answers), last ? ms : null, score, live.id, me.id, body.level, row.position).run();
+  return respond(progress(await attempt(env, live.id, me.id, body.level), questions));
+}
+
+// The answers of a level are open to a player only after the scored attempt.
+async function finished(env, me, editionId, level) {
+  const found = await openLevel(env, me, editionId, level);
+  if (found.stop) return found;
+  const row = await attempt(env, found.live.id, me.id, level);
+  if (!row || row.ms === null) return { stop: respond({ error: 'Finish this level first.' }, 403) };
+  return { ...found, row };
+}
+
+async function review(url, env, me) {
+  const { stop, row, questions } = await finished(env, me, undefined, url.searchParams.get('level') ?? '');
+  return stop || respond(progress(row, questions));
+}
+
+async function practice(request, url, env, me) {
+  if (request.method === 'GET') {
+    const { stop, questions } = await finished(env, me, undefined, url.searchParams.get('level') ?? '');
+    return stop || respond({ questions: questions.map(publicQuestion) });
+  }
+  const body = await readBody(request);
+  const { stop, questions } = await finished(env, me, body?.edition ?? null, body?.level);
+  if (stop) return stop;
+  const result = grade(questions, body.answers);
+  return result ? respond(result) : respond({ error: 'Answer every question first.' }, 400);
 }
 
 async function leaderboard(url, env, me) {
-  const { results: editions } = await env.DB.prepare("SELECT id, title, status, published_at FROM editions WHERE status != 'draft' ORDER BY id DESC").all();
-  const id = Number(url.searchParams.get('edition')) || editions[0]?.id;
-  if (!editions.some((e) => e.id === id)) return respond({ editions, edition: null, rows: [], you: null });
-  const ranked = `SELECT user_id, username, score, total, finished_at, ROW_NUMBER() OVER (ORDER BY score DESC, finished_at) AS place FROM scores WHERE edition_id = ?1`;
-  const [top, you] = await Promise.all([
-    env.DB.prepare(`${ranked} ORDER BY place LIMIT 20`).bind(id).all(),
-    me ? env.DB.prepare(`SELECT * FROM (${ranked}) WHERE user_id = ?2`).bind(id, me.id).first() : null,
+  const { results: all } = await env.DB.prepare("SELECT id, title, status, quiz FROM editions WHERE status != 'draft' ORDER BY id DESC").all();
+  const editions = all.map(({ id, title, status }) => ({ id, title, status }));
+  const current = all.find((e) => e.id === (Number(url.searchParams.get('edition')) || all[0]?.id));
+  if (!current) return respond({ editions, edition: null, levels: [], level: null, rows: [], you: null });
+  const quiz = JSON.parse(current.quiz);
+  const levels = levelsOf(quiz);
+  const wanted = url.searchParams.get('level');
+  const level = levels.length === 1 ? levels[0] : levels.includes(wanted) ? wanted : 'overall';
+  // Most right answers first. Same number? Then the shortest time.
+  const ranked = level === 'overall'
+    ? `SELECT user_id, username, SUM(score) AS score, SUM(ms) AS ms, COUNT(*) AS played, ROW_NUMBER() OVER (ORDER BY SUM(score) DESC, SUM(ms)) AS place
+       FROM attempts WHERE edition_id = ?1 AND ms IS NOT NULL AND ?2 = 'overall' GROUP BY user_id`
+    : `SELECT user_id, username, score, ms, 1 AS played, ROW_NUMBER() OVER (ORDER BY score DESC, ms) AS place
+       FROM attempts WHERE edition_id = ?1 AND ms IS NOT NULL AND level = ?2`;
+  const [top, you] = await env.DB.batch([
+    env.DB.prepare(`${ranked} ORDER BY place LIMIT 20`).bind(current.id, level),
+    env.DB.prepare(`SELECT * FROM (${ranked}) WHERE user_id = ?3`).bind(current.id, level, me?.id ?? 0),
   ]);
-  const row = ({ place, username, score, total, finished_at }) => ({ place, username, score, total, finished_at });
-  return respond({ editions, edition: id, rows: top.results.map(row), you: you ? row(you) : null });
+  const row = ({ place, username, score, ms, played }) => ({ place, username, score, ms, played });
+  return respond({
+    editions, edition: current.id, levels, level,
+    total: level === 'overall' ? quiz.questions.length : atLevel(quiz, level).length,
+    rows: top.results.map(row), you: you.results[0] ? row(you.results[0]) : null,
+  });
 }
 
 async function staffState(env) {
   const [live, draft] = await Promise.all([edition(env, 'live'), edition(env, 'draft')]);
   const show = (e) => e && { id: e.id, title: e.title, source: e.source, updated_by: e.updated_by, updated_at: e.updated_at, published_at: e.published_at };
-  const n = live ? (await env.DB.prepare('SELECT COUNT(*) AS n FROM scores WHERE edition_id = ?1').bind(live.id).first()).n : 0;
+  const n = live ? (await env.DB.prepare('SELECT COUNT(DISTINCT user_id) AS n FROM attempts WHERE edition_id = ?1').bind(live.id).first()).n : 0;
   return { live: show(live), draft: show(draft), players: n };
 }
 
 async function staffSave(request, env, me) {
   const body = await readBody(request);
-  if (!body || !['check', 'draft', 'publish', 'correct'].includes(body.action)) return respond({ error: 'Unknown action.' }, 400);
+  if (!body || !['check', 'draft', 'publish', 'correct', 'reset'].includes(body.action)) return respond({ error: 'Unknown action.' }, 400);
+  if (body.action === 'reset') { // a staff member removes their own test scores from the live quiz
+    await env.DB.prepare("DELETE FROM attempts WHERE user_id = ?1 AND edition_id = (SELECT id FROM editions WHERE status = 'live')").bind(me.id).run();
+    return respond({ ok: true, ...(await staffState(env)) });
+  }
   const { quiz, errors } = parseQuiz(body.source);
   if (body.action === 'check') return respond({ quiz, errors });
   const source = String(body.source || '');
@@ -116,12 +201,12 @@ async function staffSave(request, env, me) {
   // 'correct': repair the live quiz and mark the saved answers again.
   if (!live) return respond({ error: 'There is no live quiz.' }, 400);
   const old = JSON.parse(live.quiz);
-  const same = old.questions.length === quiz.questions.length && old.questions.every((q, i) => q.options.length === quiz.questions[i].options.length);
-  if (!same) return respond({ error: 'You added or removed a question or an answer. Publish it as a new edition.' }, 400);
-  const { results } = await env.DB.prepare('SELECT user_id, answers FROM scores WHERE edition_id = ?1').bind(live.id).all();
+  const same = old.questions.length === quiz.questions.length && old.questions.every((q, i) => q.level === quiz.questions[i].level && q.options.length === quiz.questions[i].options.length);
+  if (!same) return respond({ error: 'You added, removed or moved a question or an answer. Publish it as a new edition.' }, 400);
+  const { results } = await env.DB.prepare('SELECT * FROM attempts WHERE edition_id = ?1 AND ms IS NOT NULL').bind(live.id).all();
   await env.DB.batch([
     env.DB.prepare('UPDATE editions SET title = ?1, source = ?2, quiz = ?3, updated_by = ?4, updated_at = ?5 WHERE id = ?6').bind(quiz.title, source, json, me.username, t, live.id),
-    ...results.map((r) => env.DB.prepare('UPDATE scores SET score = ?1 WHERE edition_id = ?2 AND user_id = ?3').bind(grade(quiz, JSON.parse(r.answers)).score, live.id, r.user_id)),
+    ...results.map((r) => env.DB.prepare('UPDATE attempts SET score = ?1 WHERE edition_id = ?2 AND user_id = ?3 AND level = ?4').bind(grade(atLevel(quiz, r.level), chosen(r)).score, live.id, r.user_id, r.level)),
   ]);
   return respond({ ok: true, ...(await staffState(env)) });
 }
@@ -141,7 +226,10 @@ async function route(request, env, url) {
     return Response.redirect(`${url.origin}/login?return=/staff`, 302);
   }
   if (path === '/api/quiz' && method === 'GET') return getQuiz(env, me);
-  if (path === '/api/submit' && method === 'POST') return submit(request, env, me);
+  if (path === '/api/start' && method === 'POST') return start(request, env, me);
+  if (path === '/api/answer' && method === 'POST') return answer(request, env, me);
+  if (path === '/api/review' && method === 'GET') return review(url, env, me);
+  if (path === '/api/practice' && ['GET', 'POST'].includes(method)) return practice(request, url, env, me);
   if (path === '/api/leaderboard' && method === 'GET') return leaderboard(url, env, me);
   if (path === '/api/staff') {
     if (!isFreshStaff(me)) return respond({ error: 'Staff only. Sign in again.' }, 403);

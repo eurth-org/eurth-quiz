@@ -23,21 +23,21 @@ pre{background:var(--soft);padding:12px;border-radius:6px;overflow:auto}:focus-v
 <pre># Big Fat Quiz of Eurth 2027
 A short introduction.
 
-1. In which year did our community start?
+1. Easy · OOC: In which year did our community start?
 - 2002
 + 2004
 - 2009
 &gt; The forum opened in May 2004.
 
-2. A question with a picture
+2. Hard · Geography: A question with a picture
 ![What the picture shows](https://eurth.org/…/picture.png)
 - A wrong answer
 + The right answer</pre>
-<p>Use + for the right answer and - for a wrong answer. Text after &gt; is shown after the quiz. Put an empty line between questions.</p></details>
+<p>Use + for the right answer and - for a wrong answer. Text after &gt; is shown after the quiz. Put an empty line between questions. Start each question with its level (Easy, Normal or Hard), a middle dot (·) and its category. Each level gets its own leaderboard.</p></details>
 <div class="cols"><section><h2><label for="source">Quiz text</label></h2><textarea id="source" spellcheck="true"></textarea></section>
 <section><h2>Preview</h2><div id="preview"></div></section></div>
 <ul id="errors" role="alert"></ul>
-<div class="bar"><button id="draft">Save draft</button><button id="publish" class="main">Publish as a new edition</button><button id="correct">Correct the live quiz</button><button id="load">Load the live quiz text</button></div>
+<div class="bar"><button id="draft">Save draft</button><button id="publish" class="main">Publish as a new edition</button><button id="correct">Correct the live quiz</button><button id="load">Load the live quiz text</button><button id="reset">Remove my own scores</button></div>
 <p><strong>New edition:</strong> everybody can play for a score again, and the old leaderboard stays. <strong>Correct:</strong> repairs a mistake in the live quiz and counts the saved scores again.</p>
 <p id="done" role="status"></p>
 </main>
@@ -55,15 +55,16 @@ function state(s) {
   $('state').textContent = live ? `Live now: “${live.title}”, published ${new Date(live.published_at).toLocaleDateString('en-GB')}, ${s.players} ${s.players === 1 ? 'player' : 'players'}.` : 'There is no live quiz yet.';
   buttons();
 }
-function buttons() { $('publish').disabled = !valid; $('correct').disabled = !valid || !live; $('load').disabled = !live; }
+function buttons() { $('publish').disabled = !valid; $('correct').disabled = !valid || !live; $('load').disabled = $('reset').disabled = !live; }
+const count = (qs) => { const by = {}; qs.forEach((q) => { by[q.level || 'No level'] = (by[q.level || 'No level'] || 0) + 1; }); return `${qs.length} questions. ` + Object.entries(by).map(([k, n]) => `${k}: ${n}`).join(', '); };
 async function check() {
   try {
     const { quiz, errors: list } = await call({ action: 'check', source: $('source').value });
     valid = !list.length; errors($('source').value.trim() ? list : []); buttons();
-    $('preview').replaceChildren(node('strong', quiz.title), node('p', quiz.intro), ...quiz.questions.flatMap((q, i) => {
+    $('preview').replaceChildren(node('strong', quiz.title), node('p', quiz.intro), node('p', count(quiz.questions)), ...quiz.questions.flatMap((q, i) => {
       const ul = node('ul'); q.options.forEach((o, j) => ul.append(node('li', j === q.answer ? `✓ ${o}` : `– ${o}`, j === q.answer ? 'right' : '')));
       const img = q.image ? Object.assign(new Image(), { src: q.image.src, alt: q.image.alt }) : null;
-      return [node('div', `${i + 1}. ${q.text}`), img, ul, q.note ? node('p', q.note) : null].filter(Boolean);
+      return [node('div', `${i + 1}. ${[q.level, q.category].filter(Boolean).join(' · ')}${q.level || q.category ? ': ' : ''}${q.text}`), img, ul, q.note ? node('p', q.note) : null].filter(Boolean);
     }));
   } catch (e) { errors([e.error || 'No connection.']); }
 }
@@ -77,6 +78,7 @@ $('source').addEventListener('input', () => { valid = false; buttons(); $('done'
 $('draft').onclick = () => save('draft', null, 'The draft is saved. Players cannot see it.');
 $('publish').onclick = () => save('publish', 'Publish this as a new edition? Everybody can then play for a score again.', 'The new edition is live.');
 $('correct').onclick = () => save('correct', 'Correct the live quiz and count all saved scores again?', 'The live quiz is corrected.');
+$('reset').onclick = () => save('reset', 'Remove your own scores from the live quiz? You can then play again as a new player.', 'Your own scores are removed.');
 $('load').onclick = () => { if (!$('source').value.trim() || confirm('Replace the text in the box with the live quiz?')) { $('source').value = live.source; check(); } };
 call().then((s) => { state(s); $('source').value = (s.draft || s.live)?.source || ''; check(); }).catch((e) => { $('state').textContent = e.error || 'No connection.'; });
 </script></body></html>
