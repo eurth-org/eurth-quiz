@@ -1,0 +1,10 @@
+{
+  "name": "eurth-quiz",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node --test server-test/parse.test.js"
+  },
+  "devDependencies": { "wrangler": "^4" }
+}

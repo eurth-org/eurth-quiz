@@ -1,0 +1,78 @@
+# Big Fat Quiz of Eurth
+
+A quiz inside a topic on [eurth.org](https://eurth.org). It has two parts:
+
+1. **The component** (`about.json`, `settings.yml`, `common/`, `javascripts/`) shows the quiz in the topic. You switch it on or off in the Discourse admin panel. No rebuild.
+2. **The server** (`src/`, `schema.sql`, `wrangler.jsonc`) is a Cloudflare Worker at `quiz.eurth.org` with a D1 database. It keeps the right answers secret, checks the answers and saves the scores.
+
+## Rules of the game
+
+- Members play with their forum account. The server knows them through DiscourseConnect.
+- The first try in each edition counts for the leaderboard. After that, a member can practise as often as they like. Practice is not saved.
+- Players see right, wrong and the correct answers only after they finish.
+- A new edition gives everybody a new scored try. Old leaderboards stay.
+- Same score: the member who finished first is higher.
+
+Known limit: a member with a second forum account can look at the answers first.
+
+## Put it live
+
+1. **Database.** Wrangler needs Node 22.19 or later. On SVMM, the first line below selects the Homebrew version for this terminal only. In this folder:
+   ```sh
+   export PATH="/opt/homebrew/bin:$PATH"
+   npm install
+   npx wrangler d1 create eurth-quiz
+   ```
+   Put the `database_id` from the answer in `wrangler.jsonc`. Then:
+   ```sh
+   npx wrangler d1 execute eurth-quiz --remote --file schema.sql
+   npx wrangler deploy
+   ```
+2. **Secret.** Make one, and copy it:
+   ```sh
+   openssl rand -hex 32
+   npx wrangler secret put DISCOURSE_CONNECT_SECRET
+   ```
+   Paste the secret when the command asks for it. Do not put it in this repo or in a chat.
+3. **Forum.** Admin > Settings, search for `discourse connect provider`:
+   - `enable discourse connect provider`: on.
+   - `discourse connect provider secrets`: **add** a line with `quiz.eurth.org` and the same secret. Keep any lines that are already there: another site can need them.
+4. **Component.** Push this folder to `github.com/eurth-org/eurth-quiz`. Then Admin > Appearance > Themes & components > Components > Install > From a git repository. Add the component to your theme.
+5. **Topic.** Put this in a post (first in a staff-only topic):
+   ```
+   [wrap=eurth-quiz]
+   The quiz is closed at this moment.
+   [/wrap]
+   ```
+   Members see the text in the middle only when the component is off.
+6. **Quiz.** Open `https://quiz.eurth.org/staff`, paste the quiz text and publish it. The 2027 text is `claude/eurth-quiz/quiz-2027.md` in the Claude project.
+
+**Never put a quiz text in this repo.** It contains the right answers, and members can read a public repo. `.gitignore` keeps out files named `quiz-*.md`.
+
+## Write a quiz
+
+```
+# Big Fat Quiz of Eurth 2027
+A short introduction.
+
+1. In which year did our community start?
+- 2002
++ 2004
+- 2009
+> An explanation, shown after the quiz.
+```
+
+`+` is the right answer, `-` is a wrong answer. A picture goes on its own line: `![What it shows](https://...)`.
+
+- **Publish as a new edition:** new questions, new leaderboard.
+- **Correct the live quiz:** repairs a mistake and counts all saved scores again.
+
+## What is saved
+
+Per member and edition: member number, username, answers, score and time. No e-mail address. One session cookie on `quiz.eurth.org`, for 30 days.
+
+To delete one member: `npx wrangler d1 execute eurth-quiz --remote --command "DELETE FROM scores WHERE user_id = 123"`.
+
+## Test
+
+`npm test` checks the reader and the scoring.

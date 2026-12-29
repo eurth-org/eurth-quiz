@@ -1,0 +1,4 @@
+quiz_server:
+  type: string
+  default: "https://quiz.eurth.org"
+  description: "Address of the quiz server"
