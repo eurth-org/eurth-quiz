@@ -4,3 +4,4 @@ node_modules/
 wrangler.test.jsonc
 quiz-*.md
 eurth-quiz.zip
+local-test/

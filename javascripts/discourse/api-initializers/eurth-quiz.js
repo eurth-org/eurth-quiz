@@ -28,14 +28,61 @@ const withLinks = (text) =>
     i % 2 ? el("a", { href: part, target: "_blank", rel: "noopener" }, part.replace("https://", "")) : part
   );
 
-const button = (label, onclick, primary = false) =>
-  el("button", { type: "button", class: `btn ${primary ? "btn-primary" : "btn-default"}`, onclick }, label);
+// A Font Awesome Free icon from the forum's own icon set. about.json asks for the names used here.
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", `fa d-icon d-icon-${name} svg-icon fa-width-auto svg-string`);
+  svg.setAttribute("aria-hidden", "true");
+  svg.append(document.createElementNS("http://www.w3.org/2000/svg", "use"));
+  svg.firstChild.setAttribute("href", `#${name}`);
+  return svg;
+}
+
+const LEVEL_ICONS = { Easy: "seedling", Normal: "mountain", Medium: "mountain", Hard: "fire", overall: "layer-group" };
+
+const button = (name, label, onclick, primary = false) =>
+  el("button", { type: "button", class: `btn btn-icon-text ${primary ? "btn-primary" : "btn-default"}`, onclick }, icon(name), el("span", { class: "d-button-label" }, label));
 
 class Quiz {
   constructor(root, server, forumUser) {
     this.root = root;
     this.server = server;
     this.forumUser = forumUser;
+    root.addEventListener("keydown", (e) => this.key(e));
+  }
+
+  // 1 to 8 answers the current question and goes to the next one. Enter presses the blue button.
+  // `code` is the place of the key, so the number keys also work without Shift on AZERTY.
+  // Only when the focus is in the quiz; then the forum's own shortcuts do not see the key.
+  key(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("select")) {
+      return;
+    }
+    const digit = e.code?.match(/^(?:Digit|Numpad)([1-8])$/)?.[1];
+    const questions = [...this.root.querySelectorAll(".eurth-quiz__question")];
+    if (digit && questions.length) {
+      e.preventDefault();
+      e.stopPropagation();
+      const open = (q) => !q.querySelector("input:checked");
+      const current = e.target.closest(".eurth-quiz__question") ?? questions.find(open) ?? questions.at(-1);
+      const option = current.querySelectorAll("input")[digit - 1];
+      if (e.repeat || !option || option.matches(":disabled")) {
+        return;
+      }
+      option.click();
+      const after = questions.slice(questions.indexOf(current) + 1).find(open) ?? questions.find(open);
+      const to = after ? after.querySelector("input") : this.root.querySelector(".btn-primary");
+      to.focus({ preventScroll: true });
+      (after ?? to).scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter" && !e.target.closest("button, a")) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) {
+        this.root.querySelector(".btn-primary:not(:disabled)")?.click();
+      }
+    } else if (e.key === "Enter" && e.repeat) {
+      e.preventDefault(); // a key that is held down must not run through the pages
+    }
   }
 
   async call(path, body) {
@@ -57,7 +104,7 @@ class Quiz {
   // Draws one screen and moves the keyboard and the screen reader to its heading.
   show(focus, ...children) {
     clearInterval(this.ticking);
-    this.root.replaceChildren(...children.filter(Boolean));
+    this.root.replaceChildren(...children.flat().filter(Boolean));
     if (focus) {
       const heading = this.root.querySelector("h3");
       heading?.setAttribute("tabindex", "-1");
@@ -73,7 +120,7 @@ class Quiz {
     try {
       this.data = await this.call("/api/quiz");
     } catch {
-      this.show(false, el("p", {}, "The quiz is not available at this moment."), button("Try again", () => this.start()));
+      this.show(false, el("p", {}, "The quiz is not available at this moment."), button("rotate-right", "Try again", () => this.start()));
       return;
     }
     // Someone else signed in to the forum on this computer: do not use the old quiz session.
@@ -95,32 +142,32 @@ class Quiz {
         actions = null;
       } else if (level.state === "done") {
         status = el("p", { class: "eurth-quiz__score" }, `${level.score} of ${level.count} in ${clock(level.ms)}`);
-        actions = [button("See my answers", () => this.saved(level)), button("Practise", () => this.practise(level))];
+        actions = [button("list-check", "See my answers", () => this.saved(level)), button("rotate-right", "Practise", () => this.practise(level))];
       } else if (level.state === "started") {
-        status = el("p", {}, `You are at question ${level.position + 1}. The clock is running.`);
-        actions = button("Continue", () => this.begin(level), true);
+        status = el("p", {}, `You answered ${level.position} of ${level.count}. The clock is running.`);
+        actions = button("forward", "Continue", () => this.begin(level), true);
       } else {
-        actions = button(level.name ? `Play ${level.name}` : "Play", () => this.ready(level), true);
+        actions = button(LEVEL_ICONS[level.name] ?? "play", level.name ? `Play ${level.name}` : "Play", () => this.ready(level), true);
       }
       return el("li", {},
-        level.name ? el("h4", {}, level.name) : null,
+        level.name ? el("h4", {}, icon(LEVEL_ICONS[level.name]), " ", level.name) : null,
         el("p", { class: "eurth-quiz__meta" }, players), status,
         actions ? el("div", { class: "eurth-quiz__actions" }, actions) : null);
     });
     this.show(focus,
       el("h3", {}, edition.title),
       edition.intro ? el("p", {}, edition.intro) : null,
-      this.signedIn ? null : el("p", {}, "Play with your forum account, so your score goes on the leaderboard."),
+      this.signedIn ? el("p", {}, "You play as ", el("strong", {}, me.username), ".") : el("p", {}, "Play with your forum account, so your score goes on the leaderboard."),
       el("ul", { class: "eurth-quiz__levels" }, list),
       el("div", { class: "eurth-quiz__actions" },
-        this.signedIn ? null : button(this.forumUser ? "Start" : "Sign in to play", () => this.signIn(), true),
-        button("Leaderboard", () => this.board())),
+        this.signedIn ? null : button("right-to-bracket", this.forumUser ? "Start" : "Sign in to play", () => this.signIn(), true),
+        button("trophy", "Leaderboard", () => this.board())),
       this.staffLink(me));
   }
 
   staffLink(me) {
     return me?.staff && me.username === this.forumUser
-      ? el("p", { class: "eurth-quiz__meta" }, el("a", { href: `${this.server}/staff` }, "Edit the quiz (staff)"))
+      ? el("p", { class: "eurth-quiz__meta" }, el("a", { href: `${this.server}/staff` }, icon("pen-to-square"), " Edit the quiz (staff)"))
       : null;
   }
 
@@ -134,11 +181,11 @@ class Quiz {
     this.show(true,
       el("h3", {}, level.name ? `${level.name}: ready?` : "Ready?"),
       el("ul", { class: "eurth-quiz__rules" },
-        el("li", {}, `You get ${level.count} questions, one at a time. You cannot go back.`),
+        el("li", {}, level.pages < level.count ? `You get ${level.count} questions on ${level.pages} pages, one page for each category. You cannot go back.` : `You get ${level.count} questions, one at a time. You cannot go back.`),
         el("li", {}, "The clock starts when you press Start. It does not stop when you close the page."),
         el("li", {}, "The most right answers win. With the same number, the shortest time wins."),
         el("li", {}, "You have one try for the leaderboard. After that, you can practise.")),
-      el("div", { class: "eurth-quiz__actions" }, button("Start", () => this.begin(level), true), button("Not now", () => this.home(true))));
+      el("div", { class: "eurth-quiz__actions" }, button("play", "Start", () => this.begin(level), true), button("xmark", "Not now", () => this.home(true))));
   }
 
   // Runs one request from a button. Keeps the screen when it fails, so nothing is lost.
@@ -150,7 +197,7 @@ class Quiz {
       await work();
     } catch (e) {
       buttons.forEach((b) => (b.disabled = false));
-      const again = e.status === 401 ? button("Sign in", () => this.signIn()) : e.reload ? button("Load the new quiz", () => this.start()) : null;
+      const again = e.status === 401 ? button("right-to-bracket", "Sign in", () => this.signIn()) : e.reload ? button("rotate-right", "Load the new quiz", () => this.start()) : null;
       this.root.append(el("div", { class: "eurth-quiz__error", role: "alert" }, el("p", {}, e.shown ? e.message : "No connection. Try again."), again));
     }
   }
@@ -160,7 +207,7 @@ class Quiz {
     return this.attempt(async () => this.next(await this.call("/api/start", { edition: this.data.edition.id, level: level.name })));
   }
 
-  // Shows what the server says is next: a question, or the result.
+  // Shows what the server says is next: a page, or the result.
   next(state) {
     if (state.done) {
       if (this.level.state !== "done") {
@@ -172,49 +219,54 @@ class Quiz {
     }
     Object.assign(this.level, { state: "started", position: state.position });
     const from = performance.now() - state.elapsed;
-    const time = el("span", { class: "eurth-quiz__clock" }, clock(state.elapsed));
-    this.question(state.question, state.position, state.total, time, (answer) =>
+    const time = el("span", {}, clock(state.elapsed));
+    this.page(state.page, state.number, state.pages, el("span", { class: "eurth-quiz__clock" }, icon("stopwatch"), " ", time), (answers) =>
       this.attempt(async () =>
-        this.next(await this.call("/api/answer", { edition: this.data.edition.id, level: this.level.name, position: state.position, answer }))));
+        this.next(await this.call("/api/answer", { edition: this.data.edition.id, level: this.level.name, position: state.position, answers }))));
     this.ticking = setInterval(() => (time.textContent = clock(performance.now() - from)), 500);
   }
 
   practise(level) {
     this.level = level;
     return this.attempt(async () => {
-      const { questions } = await this.call(this.live("/api/practice"));
-      const answers = [];
+      const { pages } = await this.call(this.live("/api/practice"));
+      const given = [];
       const ask = () =>
-        this.question(questions[answers.length], answers.length, questions.length, "practice", (answer) => {
-          answers.push(answer);
-          if (answers.length < questions.length) {
+        this.page(pages[given.length], given.length + 1, pages.length, "practice", (answers) => {
+          given.push(answers);
+          if (given.length < pages.length) {
             ask();
             return;
           }
-          this.attempt(async () => this.review(await this.call("/api/practice", { edition: this.data.edition.id, level: level.name, answers }), "practice"))
-            .then(() => answers.pop());
+          this.attempt(async () => this.review(await this.call("/api/practice", { edition: this.data.edition.id, level: level.name, answers: given.flat() }), "practice"))
+            .then(() => given.pop());
         });
       ask();
     });
   }
 
-  question(q, at, total, aside, answered) {
-    let answer = null;
-    const next = button(at === total - 1 ? "Finish" : "Next", () => answered(answer), true);
+  // One page: the header picture, the category and its questions.
+  page({ category, header, questions }, number, pages, aside, answered) {
+    const answers = questions.map(() => null);
+    const next = button(number === pages ? "flag-checkered" : "arrow-right", number === pages ? "Finish" : "Next", () => answered([...answers]), true);
     next.disabled = true;
-    const options = q.options.map((text, i) =>
-      el("label", { class: "eurth-quiz__option" },
-        el("input", { type: "radio", name: "eurth-quiz-option", value: i, onchange: () => { answer = i; next.disabled = false; } }),
-        el("span", {}, text))
-    );
-    const place = [this.level.name, q.category].filter(Boolean).join(" · ");
+    const ask = (q, n) =>
+      el("fieldset", { class: "eurth-quiz__question" },
+        el("legend", {}, q.text),
+        q.image ? el("img", { src: q.image.src, alt: q.image.alt }) : null,
+        q.options.map((text, i) =>
+          el("label", { class: "eurth-quiz__option" },
+            el("input", { type: "radio", name: `eurth-quiz-${n}`, value: i, onchange: () => { answers[n] = i; next.disabled = answers.includes(null); } }),
+            el("kbd", { "aria-hidden": "true" }, String(i + 1)),
+            el("span", {}, text))));
     this.show(true,
-      el("p", { class: "eurth-quiz__meta eurth-quiz__bar" }, el("span", {}, `Question ${at + 1} of ${total}${place ? ` · ${place}` : ""}`), aside),
-      el("progress", { max: total, value: at + 1, "aria-hidden": "true" }),
-      el("h3", { id: "eurth-quiz-question" }, q.text),
-      q.image ? el("img", { src: q.image.src, alt: q.image.alt }) : null,
-      el("div", { role: "radiogroup", "aria-labelledby": "eurth-quiz-question" }, options),
-      el("div", { class: "eurth-quiz__actions" }, next));
+      el("p", { class: "eurth-quiz__meta eurth-quiz__bar" }, el("span", {}, `${this.level.name ? `${this.level.name} · ` : ""}Page ${number} of ${pages}`), aside),
+      el("progress", { max: pages, value: number, "aria-hidden": "true" }),
+      header ? el("img", { class: "eurth-quiz__header", src: header.src, alt: header.alt }) : null,
+      el("h3", { class: category ? "eurth-quiz__category" : "eurth-quiz__hidden" }, category || `Page ${number}`),
+      questions.map(ask),
+      el("div", { class: "eurth-quiz__actions" }, next),
+      el("p", { class: "eurth-quiz__meta eurth-quiz__keys" }, `Keyboard: press 1 to ${Math.max(...questions.map((q) => q.options.length))} to answer, and Enter for the next page.`));
   }
 
   saved(level) {
@@ -230,7 +282,7 @@ class Quiz {
     }[kind];
     const list = result.review.map((r) =>
       el("li", { class: r.right ? "is-right" : "is-wrong" },
-        el("p", { class: "eurth-quiz__verdict" }, r.right ? "✓ Right" : "✗ Wrong"),
+        el("p", { class: "eurth-quiz__verdict" }, icon(r.right ? "check" : "xmark"), ` ${r.right ? "Right" : "Wrong"}${r.category ? ` · ${r.category}` : ""}`),
         el("p", { class: "eurth-quiz__asked" }, r.text),
         el("p", {}, `Your answer: ${r.options[r.yours]}`),
         r.right ? null : el("p", {}, "Correct answer: ", el("strong", {}, r.options[r.correct])),
@@ -240,9 +292,9 @@ class Quiz {
       el("h3", {}, `${level.name ? `${level.name}: ` : ""}${result.score} of ${result.total}${result.ms ? ` in ${clock(result.ms)}` : ""}`),
       el("p", {}, message),
       el("div", { class: "eurth-quiz__actions" },
-        button("Leaderboard", () => this.board(this.data.edition.id, level.name), true),
-        button("Practise", () => this.practise(level)),
-        button("Quiz home", () => this.home(true))),
+        button("trophy", "Leaderboard", () => this.board(this.data.edition.id, level.name), true),
+        button("rotate-right", "Practise", () => this.practise(level)),
+        button("house", "Quiz home", () => this.home(true))),
       el("ol", { class: "eurth-quiz__review" }, list));
   }
 
@@ -251,7 +303,7 @@ class Quiz {
     try {
       data = await this.call(`/api/leaderboard?edition=${id}&level=${encodeURIComponent(level)}`);
     } catch {
-      this.show(true, el("h3", {}, "Leaderboard"), el("p", {}, "The leaderboard is not available at this moment."), button("Quiz home", () => this.home(true)));
+      this.show(true, el("h3", {}, "Leaderboard"), el("p", {}, "The leaderboard is not available at this moment."), button("house", "Quiz home", () => this.home(true)));
       return;
     }
     const you = this.signedIn ? data.you : null;
@@ -259,7 +311,7 @@ class Quiz {
     const tabs = data.levels.length > 1
       ? el("div", { class: "eurth-quiz__tabs", role: "group", "aria-label": "Level" },
           ["overall", ...data.levels].map((name) =>
-            el("button", { type: "button", class: "btn btn-default", "aria-pressed": String(name === data.level), onclick: () => this.board(data.edition, name) }, name === "overall" ? "Overall" : name)))
+            el("button", { type: "button", class: "btn btn-default", "aria-pressed": String(name === data.level), onclick: () => this.board(data.edition, name) }, icon(LEVEL_ICONS[name]), el("span", { class: "d-button-label" }, name === "overall" ? "Overall" : name))))
       : null;
     const row = (r) =>
       el("tr", { class: you && r.username === you.username ? "is-you" : null },
@@ -285,7 +337,7 @@ class Quiz {
         ? el("table", {}, el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Place"), el("th", { scope: "col" }, "Member"), el("th", { scope: "col" }, "Right"), el("th", { scope: "col" }, "Time"), overall ? el("th", { scope: "col" }, "Levels") : null)), el("tbody", {}, rows))
         : el("p", {}, "Nobody has a score yet. Be the first."),
       rows.length ? el("p", { class: "eurth-quiz__meta" }, "The most right answers win. Same number? Then the shortest time wins.") : null,
-      el("div", { class: "eurth-quiz__actions" }, button("Quiz home", () => this.home(true))));
+      el("div", { class: "eurth-quiz__actions" }, button("house", "Quiz home", () => this.home(true))));
   }
 }
 

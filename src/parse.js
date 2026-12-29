@@ -3,16 +3,19 @@
 //   # Title
 //   An optional introduction.
 //
+//   Geography: ![What the header picture shows](https://…)
+//
 //   1. Easy · Geography: The question?
 //   ![What the picture shows](https://…)
 //   - a wrong answer
 //   + the right answer
 //   > An optional explanation, shown after the quiz.
 //
-// The level (Easy, Normal or Hard) and the category are optional. Use a level on every
-// question or on none.
+// The level (Easy, Normal or Medium, and Hard) and the category are optional. Use a level on every
+// question or on none. Questions of the same category that follow each other share one page,
+// with the header picture of that category on top.
 
-export const LEVELS = ['Easy', 'Normal', 'Hard'];
+export const LEVELS = ['Easy', 'Normal', 'Medium', 'Hard'];
 
 export function parseQuiz(source) {
   const errors = [];
@@ -20,12 +23,22 @@ export function parseQuiz(source) {
   let title = '';
   const intro = [];
   const questions = [];
+  const headers = {}; // category -> its header picture
   for (const lines of blocks) {
     if (!title && /^#\s+/.test(lines[0])) title = lines.shift().replace(/^#\s+/, '');
     if (!lines.length) continue;
     if (!lines.some((l) => /^[+-]\s+/.test(l))) {
       if (questions.length) errors.push(`"${lines[0].slice(0, 60)}" has no answers. Start each answer with - or +.`);
-      else intro.push(lines.join(' '));
+      else {
+        const text = lines.filter((line) => {
+          const header = line.match(/^([^:!]{1,24}):\s*!\[([^\]]*)\]\((\S+)\)$/);
+          if (!header) return true;
+          if (/^https:\/\//.test(header[3])) headers[header[1].trim()] = { alt: header[2], src: header[3] };
+          else errors.push(`The header picture of ${header[1].trim()}: the address must start with https://`);
+          return false;
+        });
+        if (text.length) intro.push(text.join(' '));
+      }
       continue;
     }
     const q = { level: '', category: '', text: '', image: null, options: [], answer: -1, note: '' };
@@ -45,7 +58,7 @@ export function parseQuiz(source) {
       else q.text = `${q.text} ${line}`.trim();
     }
     q.text = q.text.replace(/^\d+[.)]\s+/, '');
-    const head = q.text.match(/^(Easy|Normal|Hard)\s*·\s*(?:([^:?]{1,24}):\s+)?(.*)$/i);
+    const head = q.text.match(/^(Easy|Normal|Medium|Hard)\s*·\s*(?:([^:?]{1,24}):\s+)?(.*)$/i);
     if (head) {
       q.level = LEVELS.find((l) => l.toLowerCase() === head[1].toLowerCase());
       q.category = head[2] || '';
@@ -63,8 +76,11 @@ export function parseQuiz(source) {
   if (questions.some((q) => q.level)) {
     questions.forEach((q, i) => { if (!q.level) errors.push(`Question ${i + 1}: the level is missing. Start with "Easy · ", "Normal · " or "Hard · ".`); });
   }
+  for (const name of Object.keys(headers)) {
+    if (!questions.some((q) => q.category === name)) errors.push(`There is a header picture for "${name}", but no question has that category.`);
+  }
   if (questions.length > 100) errors.push('There are more than 100 questions.');
-  return { quiz: { title, intro: intro.join('\n'), questions }, errors };
+  return { quiz: { title, intro: intro.join('\n'), headers, questions }, errors };
 }
 
 // The levels in this quiz, in order. A quiz without levels has one level with an empty name.
@@ -73,6 +89,21 @@ export const atLevel = (quiz, level) => quiz.questions.filter((q) => q.level ===
 
 // What a player may see before the end: no right answer, no explanation.
 export const publicQuestion = ({ category, text, image, options }) => ({ category, text, image, options });
+
+// The page that starts at a position: the questions of one category that follow each other.
+// A question without a category gets a page of its own.
+export function pageAt(questions, position) {
+  const { category } = questions[position];
+  let end = position + 1;
+  while (category && end < questions.length && questions[end].category === category) end++;
+  return questions.slice(position, end);
+}
+export function pagesOf(questions) {
+  const pages = [];
+  for (let at = 0; at < questions.length; at += pages.at(-1).length) pages.push(pageAt(questions, at));
+  return pages;
+}
+export const publicPage = (quiz, page) => ({ category: page[0].category, header: quiz.headers?.[page[0].category] ?? null, questions: page.map(publicQuestion) });
 
 export const isOption = (question, answer) => Number.isInteger(answer) && answer >= 0 && answer < question.options.length;
 

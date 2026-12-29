@@ -2,7 +2,7 @@
 //
 // GET  /api/quiz                the levels of the live quiz, and how far you are
 // POST /api/start               starts your scored attempt at a level, and the clock
-// POST /api/answer              saves one answer and gives the next question, or the result
+// POST /api/answer              saves the answers of one page and gives the next page, or the result
 // GET  /api/review?level        your saved result, after you finish
 // GET/POST /api/practice        play a finished level again, without a score
 // GET  /api/leaderboard?edition&level   the top 20 and your own place; level=overall adds the levels up
@@ -10,7 +10,7 @@
 // GET  /staff                   where staff write and publish a quiz (GET/POST /api/staff)
 
 import STAFF from './staff.html';
-import { parseQuiz, levelsOf, atLevel, publicQuestion, isOption, grade } from './parse.js';
+import { parseQuiz, levelsOf, atLevel, pageAt, pagesOf, publicPage, isOption, grade } from './parse.js';
 import { session, isFreshStaff, login, callback } from './auth.js';
 
 const MAX_BODY = 200_000;
@@ -53,6 +53,7 @@ async function getQuiz(env, me) {
       return {
         name,
         count: atLevel(quiz, name).length,
+        pages: pagesOf(atLevel(quiz, name)).length,
         players: counts.results.find((r) => r.level === name)?.n ?? 0,
         state: !row ? 'new' : row.ms === null ? 'started' : 'done',
         position: row?.position ?? 0, score: row?.score ?? null, ms: row?.ms ?? null,
@@ -66,43 +67,49 @@ async function openLevel(env, me, editionId, level) {
   if (!me) return { stop: respond({ error: 'Sign in first.' }, 401) };
   const live = await edition(env, 'live');
   if (!live || (editionId !== undefined && editionId !== live.id)) return { stop: respond(NEW_QUIZ, 409) };
-  const questions = atLevel(JSON.parse(live.quiz), typeof level === 'string' ? level : null);
+  const quiz = JSON.parse(live.quiz);
+  const questions = atLevel(quiz, typeof level === 'string' ? level : null);
   if (!questions.length) return { stop: respond({ error: 'This level does not exist.' }, 400) };
-  return { live, questions };
+  return { live, quiz, questions };
 }
 
-// Where the player is: the next question with the clock, or the final result.
-function progress(row, questions) {
+// Where the player is: the next page with the clock, or the final result.
+function progress(row, quiz, questions) {
   if (row.ms !== null) return { done: true, ms: row.ms, ...grade(questions, chosen(row)) };
-  return { done: false, position: row.position, total: questions.length, elapsed: Date.now() - row.started_at, question: publicQuestion(questions[row.position]) };
+  const pages = pagesOf(questions);
+  let number = 0;
+  for (let at = 0; at <= row.position; at += pages[number++].length);
+  return { done: false, position: row.position, number, pages: pages.length, elapsed: Date.now() - row.started_at, page: publicPage(quiz, pageAt(questions, row.position)) };
 }
 
 async function start(request, env, me) {
   const body = await readBody(request);
-  const { stop, live, questions } = await openLevel(env, me, body?.edition ?? null, body?.level);
+  const { stop, live, quiz, questions } = await openLevel(env, me, body?.edition ?? null, body?.level);
   if (stop) return stop;
   // One attempt per level: a second start, or a reload, continues the first one and its clock.
   await env.DB.prepare('INSERT INTO attempts (edition_id, user_id, level, username, started_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING')
     .bind(live.id, me.id, body.level, me.username, Date.now()).run();
-  return respond(progress(await attempt(env, live.id, me.id, body.level), questions));
+  return respond(progress(await attempt(env, live.id, me.id, body.level), quiz, questions));
 }
 
 async function answer(request, env, me) {
   const body = await readBody(request);
-  const { stop, live, questions } = await openLevel(env, me, body?.edition ?? null, body?.level);
+  const { stop, live, quiz, questions } = await openLevel(env, me, body?.edition ?? null, body?.level);
   if (stop) return stop;
   const row = await attempt(env, live.id, me.id, body.level);
   if (!row) return respond({ error: 'Start the level first.' }, 400);
-  // An answer that arrives twice (a bad connection) changes nothing: go on from where the player is.
-  if (row.ms !== null || body.position !== row.position) return respond(progress(row, questions));
-  if (!isOption(questions[row.position], body.answer)) return respond({ error: 'Choose an answer first.' }, 400);
+  // A page that arrives twice (a bad connection) changes nothing: go on from where the player is.
+  if (row.ms !== null || body.position !== row.position) return respond(progress(row, quiz, questions));
+  const page = pageAt(questions, row.position);
+  const given = body.answers;
+  if (!Array.isArray(given) || given.length !== page.length || !page.every((q, i) => isOption(q, given[i]))) return respond({ error: 'Answer every question on this page first.' }, 400);
   const ms = Date.now() - row.started_at;
-  const answers = [...JSON.parse(row.answers), [body.answer, ms]];
+  const answers = [...JSON.parse(row.answers), ...given.map((option) => [option, ms])];
   const last = answers.length === questions.length;
   const score = last ? grade(questions, answers.map(([option]) => option)).score : null;
-  await env.DB.prepare('UPDATE attempts SET answers = ?1, position = position + 1, ms = ?2, score = ?3 WHERE edition_id = ?4 AND user_id = ?5 AND level = ?6 AND position = ?7')
-    .bind(JSON.stringify(answers), last ? ms : null, score, live.id, me.id, body.level, row.position).run();
-  return respond(progress(await attempt(env, live.id, me.id, body.level), questions));
+  await env.DB.prepare('UPDATE attempts SET answers = ?1, position = ?8, ms = ?2, score = ?3 WHERE edition_id = ?4 AND user_id = ?5 AND level = ?6 AND position = ?7')
+    .bind(JSON.stringify(answers), last ? ms : null, score, live.id, me.id, body.level, row.position, answers.length).run();
+  return respond(progress(await attempt(env, live.id, me.id, body.level), quiz, questions));
 }
 
 // The answers of a level are open to a player only after the scored attempt.
@@ -115,14 +122,14 @@ async function finished(env, me, editionId, level) {
 }
 
 async function review(url, env, me) {
-  const { stop, row, questions } = await finished(env, me, undefined, url.searchParams.get('level') ?? '');
-  return stop || respond(progress(row, questions));
+  const { stop, row, quiz, questions } = await finished(env, me, undefined, url.searchParams.get('level') ?? '');
+  return stop || respond(progress(row, quiz, questions));
 }
 
 async function practice(request, url, env, me) {
   if (request.method === 'GET') {
-    const { stop, questions } = await finished(env, me, undefined, url.searchParams.get('level') ?? '');
-    return stop || respond({ questions: questions.map(publicQuestion) });
+    const { stop, quiz, questions } = await finished(env, me, undefined, url.searchParams.get('level') ?? '');
+    return stop || respond({ pages: pagesOf(questions).map((page) => publicPage(quiz, page)) });
   }
   const body = await readBody(request);
   const { stop, questions } = await finished(env, me, body?.edition ?? null, body?.level);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseQuiz, publicQuestion, grade, levelsOf, atLevel } from '../src/parse.js';
+import { parseQuiz, publicQuestion, grade, levelsOf, atLevel, pagesOf, publicPage } from '../src/parse.js';
 
 const good = '# Quiz 2027\nHello.\n\n1. One?\n- a\n+ b\n> Because.\n\n2. Two?\n![Map](https://eurth.org/m.png)\n+ c\n- d\n';
 
@@ -45,4 +45,16 @@ test('grades', () => {
   assert.equal(grade(questions, [1, 0]).score, 2);
   assert.equal(grade(questions, [0, 0]).score, 1);
   for (const bad of [null, [], [1], [1, 2], [1, '0'], [1, null], [1, 0, 0], [-1, 0]]) assert.equal(grade(questions, bad), null);
+});
+test('one page per category, with its header picture', () => {
+  const { quiz, errors } = parseQuiz('# T\nHello.\n\nMaps: ![A map](https://eurth.org/a.jpg)\nFood: ![Eel](https://eurth.org/b.jpg)\n\n1. Easy · Maps: A?\n- a\n+ b\n\n2. Easy · Maps: B?\n+ a\n- b\n\n3. Easy · Food: C?\n+ a\n- b\n\n4. Hard · Food: D?\n+ a\n- b');
+  assert.deepEqual(errors, []);
+  assert.equal(quiz.intro, 'Hello.');
+  assert.deepEqual(pagesOf(atLevel(quiz, 'Easy')).map((p) => p.length), [2, 1]);
+  const page = publicPage(quiz, pagesOf(atLevel(quiz, 'Easy'))[0]);
+  assert.deepEqual(page.header, { alt: 'A map', src: 'https://eurth.org/a.jpg' });
+  assert.ok(!/answer|note/.test(JSON.stringify(page)));
+  assert.deepEqual(pagesOf(parseQuiz(good).quiz.questions).map((p) => p.length), [1, 1]);
+  assert.ok(parseQuiz(good.replace('Hello.', 'Hello.\nMaps: ![x](https://eurth.org/a.jpg)')).errors.some((e) => /no question has that category/.test(e)));
+  assert.ok(parseQuiz(levels.replace('# T', '# T\n\nOOC: ![x](http://a.b/c.jpg)')).errors.some((e) => /https/.test(e)));
 });

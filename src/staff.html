@@ -23,6 +23,8 @@ pre{background:var(--soft);padding:12px;border-radius:6px;overflow:auto}:focus-v
 <pre># Big Fat Quiz of Eurth 2027
 A short introduction.
 
+Geography: ![Map of Eurth](https://eurth.org/…/geography.jpg)
+
 1. Easy · OOC: In which year did our community start?
 - 2002
 + 2004
@@ -33,7 +35,7 @@ A short introduction.
 ![What the picture shows](https://eurth.org/…/picture.png)
 - A wrong answer
 + The right answer</pre>
-<p>Use + for the right answer and - for a wrong answer. Text after &gt; is shown after the quiz. Put an empty line between questions. Start each question with its level (Easy, Normal or Hard), a middle dot (·) and its category. Each level gets its own leaderboard.</p></details>
+<p>Use + for the right answer and - for a wrong answer. Text after &gt; is shown after the quiz. Put an empty line between questions. Start each question with its level (Easy, Normal or Medium, and Hard), a middle dot (·) and its category. Each level gets its own leaderboard. Questions of the same category that follow each other share one page.</p><p>Header picture: write the category, a colon and the picture, above the first question. The picture is shown on top of every page of that category.</p></details>
 <div class="cols"><section><h2><label for="source">Quiz text</label></h2><textarea id="source" spellcheck="true"></textarea></section>
 <section><h2>Preview</h2><div id="preview"></div></section></div>
 <ul id="errors" role="alert"></ul>
@@ -56,12 +58,14 @@ function state(s) {
   buttons();
 }
 function buttons() { $('publish').disabled = !valid; $('correct').disabled = !valid || !live; $('load').disabled = $('reset').disabled = !live; }
+const pictures = (quiz) => { const names = [...new Set(quiz.questions.map((q) => q.category).filter(Boolean))]; const none = names.filter((n) => !quiz.headers[n]);
+  return [...names.filter((n) => quiz.headers[n]).flatMap((n) => [node('div', n), Object.assign(new Image(), quiz.headers[n])]), none.length ? node('p', `No header picture: ${none.join(', ')}.`) : null].filter(Boolean); };
 const count = (qs) => { const by = {}; qs.forEach((q) => { by[q.level || 'No level'] = (by[q.level || 'No level'] || 0) + 1; }); return `${qs.length} questions. ` + Object.entries(by).map(([k, n]) => `${k}: ${n}`).join(', '); };
 async function check() {
   try {
     const { quiz, errors: list } = await call({ action: 'check', source: $('source').value });
     valid = !list.length; errors($('source').value.trim() ? list : []); buttons();
-    $('preview').replaceChildren(node('strong', quiz.title), node('p', quiz.intro), node('p', count(quiz.questions)), ...quiz.questions.flatMap((q, i) => {
+    $('preview').replaceChildren(node('strong', quiz.title), node('p', quiz.intro), node('p', count(quiz.questions)), ...pictures(quiz), ...quiz.questions.flatMap((q, i) => {
       const ul = node('ul'); q.options.forEach((o, j) => ul.append(node('li', j === q.answer ? `✓ ${o}` : `– ${o}`, j === q.answer ? 'right' : '')));
       const img = q.image ? Object.assign(new Image(), { src: q.image.src, alt: q.image.alt }) : null;
       return [node('div', `${i + 1}. ${[q.level, q.category].filter(Boolean).join(' · ')}${q.level || q.category ? ': ' : ''}${q.text}`), img, ul, q.note ? node('p', q.note) : null].filter(Boolean);

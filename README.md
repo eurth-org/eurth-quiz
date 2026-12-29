@@ -8,11 +8,13 @@ A quiz inside a topic on [eurth.org](https://eurth.org). It has two parts:
 ## Rules of the game
 
 - Members play with their forum account. The server knows them through DiscourseConnect.
-- A quiz can have three levels: Easy, Normal and Hard. Each level has its own leaderboard. The overall leaderboard adds them up.
+- A quiz can have three levels: Easy, Normal (or Medium) and Hard. Each level has its own leaderboard. The overall leaderboard adds them up.
 - A member has one scored try per level, per edition. After that, they can practise. Practice is not saved.
 - The most right answers win. With the same number, the shortest time wins.
 - The server keeps the time, from Start to the last answer. The clock does not stop when a player closes the page.
-- The server sends one question at a time. Nobody can read ahead, go back or change an answer.
+- Questions of the same category share one page, with the header picture of that category on top.
+- Players can use the keyboard: 1 to 4 answers a question, Enter goes to the next page.
+- The server sends one page at a time. Nobody can read ahead, go back or change an answer.
 - Players see right, wrong and the correct answers only after they finish a level.
 - A new edition gives everybody a new scored try. Old leaderboards stay.
 
@@ -58,6 +60,8 @@ Known limit: a member with a second forum account can look at the answers first.
 # Big Fat Quiz of Eurth 2027
 A short introduction.
 
+Geography: ![Map of Eurth](https://eurth.org/uploads/.../geography.jpg)
+
 1. Easy · OOC: In which year did our community start?
 - 2002
 + 2004
@@ -65,7 +69,7 @@ A short introduction.
 > An explanation, shown after the quiz.
 ```
 
-`+` is the right answer, `-` is a wrong answer. Start each question with its level, a middle dot and its category. Use a level on every question or on none. A picture goes on its own line: `![What it shows](https://...)`.
+`+` is the right answer, `-` is a wrong answer. Start each question with its level, a middle dot and its category. Use a level on every question or on none. A picture for one question goes on its own line under the question: `![What it shows](https://...)`. A header picture for a category goes above the first question, after the name of the category. Upload the pictures to the forum and use their full address.
 
 - **Publish as a new edition:** new questions, new leaderboard.
 - **Correct the live quiz:** repairs a mistake and counts all saved scores again.
@@ -73,7 +77,7 @@ A short introduction.
 
 ## What is saved
 
-Per member, edition and level: member number, username, answers, score, start time and the time of each answer. No e-mail address. One session cookie on `quiz.eurth.org`, for 30 days.
+Per member, edition and level: member number, username, answers, score, start time and the time of each page. No e-mail address. One session cookie on `quiz.eurth.org`, for 30 days.
 
 To delete one member: `npx wrangler d1 execute eurth-quiz --remote --command "DELETE FROM attempts WHERE user_id = 123"`.
 

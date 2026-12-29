@@ -3,5 +3,8 @@
   "about_url": "https://eurth.org",
   "license_url": null,
   "component": true,
-  "theme_version": "1.1.0"
+  "theme_version": "1.2.0",
+  "modifiers": {
+    "svg_icons": ["seedling", "mountain", "fire", "layer-group", "play", "forward", "xmark", "check", "trophy", "arrow-right", "flag-checkered", "rotate-right", "list-check", "house", "right-to-bracket", "stopwatch", "pen-to-square"]
+  }
 }
