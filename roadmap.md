@@ -2,10 +2,13 @@
 
 ## Next
 
-- Header pictures for the seven categories: Geography, History, Politics, Economy, Demographics, Culture, OOC.
 - Publish the 2027 quiz and open the topic for members.
 - Test on the forum as a normal member, on a phone, and with the theme Horizon.
 - Replace the old link `bit.ly/bfq-eurth` in two posts: [December 2026](https://eurth.org/t/december-2026-whats-coming/18341/1) and [Working towards a Renaissance](https://eurth.org/t/working-towards-a-renaissance/6122/70).
+
+## Component 1.3.0 (29 December 2026)
+
+- Confetti after the last page of a level. More right answers give more confetti; everything right gives an overload.
 
 ## Server update (29 December 2026)
 

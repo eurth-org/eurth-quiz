@@ -18,6 +18,7 @@ A quiz inside a topic on [eurth.org](https://eurth.org). It has two parts:
 - Players see right, wrong and the correct answers only after they finish a level.
 - A new edition gives everybody a new scored try. Old leaderboards stay.
 - A finished level can give a badge on the forum. Practice never does.
+- A finished level gives confetti: the more right answers, the more confetti, and an overload when everything is right. Not for practice, not for 0 right, and not for members who switched off animations on their device.
 
 Known limit: a member with a second forum account can look at the answers first.
 

@@ -43,6 +43,74 @@ const LEVEL_ICONS = { Easy: "seedling", Normal: "mountain", Medium: "mountain", 
 const button = (name, label, onclick, primary = false) =>
   el("button", { type: "button", class: `btn btn-icon-text ${primary ? "btn-primary" : "btn-default"}`, onclick }, icon(name), el("span", { class: "d-button-label" }, label));
 
+// Blue, orange, yellow and pink: easy to tell apart for colour-blind members.
+const CONFETTI = ["#0072b2", "#56b4e9", "#e69f00", "#f0e442", "#d55e00", "#cc79a7"];
+
+// Confetti over the whole window. `share` is the part of the answers that is right, from 0 to 1.
+// More right answers give more confetti. Everything right gives ten times as much, in waves and from above.
+// Returns a function that stops it.
+function confetti(share, root) {
+  if (!(share > 0) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return () => {};
+  }
+  const perfect = share >= 1;
+  const count = perfect ? 2500 : Math.ceil(250 * share);
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const sharp = Math.min(window.devicePixelRatio || 1, 2);
+  const canvas = el("canvas", { class: "eurth-quiz-confetti", "aria-hidden": "true", width: width * sharp, height: height * sharp, "data-pieces": count });
+  const pen = canvas.getContext("2d");
+  const random = (from, to) => from + Math.random() * (to - from);
+  const pick = (n) => Math.floor(Math.random() * n);
+  let pieces = Array.from({ length: count }, (_, i) => {
+    const look = { color: CONFETTI[pick(CONFETTI.length)], size: random(6, 12), angle: random(0, 6.3), turn: random(-6, 6), flip: random(0, 6.3), wait: random(0, 0.3) + (perfect ? pick(6) * 0.5 : 0) };
+    if (perfect && i % 3 === 0) {
+      return { ...look, x: random(0, width), y: -20, vx: random(-60, 60), vy: random(50, 250) }; // from above
+    }
+    const left = i % 2 === 0; // from the two lower corners, up and to the middle
+    return { ...look, x: left ? -10 : width + 10, y: height * 0.9, vx: (left ? 1 : -1) * random(0.1, 1.3) * width, vy: -random(0.9, 2.3) * height };
+  });
+  let last = null;
+  let frame;
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    canvas.remove();
+  };
+  const draw = (now) => {
+    const dt = Math.min((now - (last ?? now)) / 1000, 0.05);
+    last = now;
+    pieces = pieces.filter((p) => p.y < height + 20);
+    if (!pieces.length || !root.isConnected) {
+      stop();
+      return;
+    }
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    pen.clearRect(0, 0, canvas.width, canvas.height);
+    for (const p of pieces) {
+      if (p.wait > 0) {
+        p.wait -= dt;
+        continue;
+      }
+      const slow = Math.exp(-1.6 * dt); // the air
+      p.vx *= slow;
+      p.vy = (p.vy + 600 * dt) * slow;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.angle += p.turn * dt;
+      p.flip += 7 * dt;
+      pen.setTransform(sharp, 0, 0, sharp, p.x * sharp, p.y * sharp);
+      pen.rotate(p.angle);
+      pen.scale(1, Math.cos(p.flip));
+      pen.fillStyle = p.color;
+      pen.fillRect(-p.size / 2, -p.size / 3, p.size, p.size / 1.5);
+    }
+    frame = requestAnimationFrame(draw);
+  };
+  document.body.append(canvas);
+  frame = requestAnimationFrame(draw);
+  return stop;
+}
+
 class Quiz {
   constructor(root, server, forumUser) {
     this.root = root;
@@ -215,6 +283,7 @@ class Quiz {
       }
       Object.assign(this.level, { state: "done", score: state.score, ms: state.ms });
       this.review(state, "new");
+      this.stopConfetti = confetti(state.score / state.total, this.root);
       return;
     }
     Object.assign(this.level, { state: "started", position: state.position });
@@ -247,6 +316,7 @@ class Quiz {
 
   // One page: the header picture, the category and its questions.
   page({ category, header, questions }, number, pages, aside, answered) {
+    this.stopConfetti?.(); // not over the next questions
     const answers = questions.map(() => null);
     const next = button(number === pages ? "flag-checkered" : "arrow-right", number === pages ? "Finish" : "Next", () => answered([...answers]), true);
     next.disabled = true;
