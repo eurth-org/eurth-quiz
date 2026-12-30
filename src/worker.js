@@ -7,11 +7,10 @@
 // GET/POST /api/practice        play a finished level again, without a score
 // GET  /api/leaderboard?edition&level   the top 20 and your own place; level=overall adds the levels up
 // GET  /login, /callback        sign-in with your eurth.org account
-// GET  /staff                   where staff write and publish a quiz (GET/POST /api/staff)
+// GET  /staff/                  where staff write and publish a quiz (GET/POST /api/staff), built from staff/
 //
 // Every 15 minutes, the server tries the badges again that are not awarded yet (src/badges.js).
 
-import STAFF from './staff.html';
 import { parseQuiz, levelsOf, atLevel, pageAt, pagesOf, publicPage, isOption, grade } from './parse.js';
 import { session, isFreshStaff, login, callback } from './auth.js';
 import { award, badgeState } from './badges.js';
@@ -22,10 +21,18 @@ const now = () => new Date().toISOString();
 function respond(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 }
-const html = (body, status = 200) => new Response(body, { status, headers: {
-  'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin',
-  'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-} });
+// A staff page (staff/, built with @eurth/style) with the security headers the build wrote. Two
+// differences: the preview shows pictures from the forum, and no other site may frame the page.
+async function page(env, url, path, status = 200) {
+  const built = await env.ASSETS.fetch(new URL(path, url.origin));
+  const policy = built.headers.get('content-security-policy');
+  if (!built.ok || !policy) throw new Error(`The page ${path} is not built, or has no security headers.`);
+  const response = new Response(built.body, { status, headers: built.headers });
+  response.headers.set('content-security-policy', policy.replace(/img-src [^;]*/, "img-src 'self' data: https:").replace(/frame-ancestors [^;]*/, "frame-ancestors 'none'"));
+  response.headers.set('cache-control', 'no-store');
+  response.headers.delete('etag');
+  return response;
+}
 
 async function readBody(request) {
   if (Number(request.headers.get('content-length') || 0) > MAX_BODY) return null;
@@ -232,14 +239,14 @@ async function route(request, env, ctx, url) {
   const method = request.method;
   if (path === '/login' && method === 'GET') return login(url, env);
   if (path === '/callback' && method === 'GET') {
-    return (await callback(request, url, env)) || html(`<!doctype html><meta charset="utf-8"><title>Sign-in failed</title><p>The sign-in did not work. <a href="${env.FORUM_URL}">Go back to the forum</a> and try again.</p>`, 400);
+    return (await callback(request, url, env)) || page(env, url, '/staff/sign-in-failed/', 400);
   }
-  if (path === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n');
   const me = await session(request, env);
-  if (path === '/staff' && method === 'GET') {
-    if (isFreshStaff(me)) return html(STAFF);
-    if (me && !me.staff) return html('<!doctype html><meta charset="utf-8"><title>Staff only</title><p>Only Eurth staff can open this page.</p>', 403);
-    return Response.redirect(`${url.origin}/login?return=/staff`, 302);
+  if (path === '/staff' && method === 'GET') return Response.redirect(`${url.origin}/staff/`, 302);
+  if (path === '/staff/' && method === 'GET') {
+    if (isFreshStaff(me)) return page(env, url, '/staff/');
+    if (me && !me.staff) return page(env, url, '/staff/refused/', 403);
+    return Response.redirect(`${url.origin}/login?return=/staff/`, 302);
   }
   if (path === '/api/quiz' && method === 'GET') return getQuiz(env, me);
   if (path === '/api/start' && method === 'POST') return start(request, env, me);

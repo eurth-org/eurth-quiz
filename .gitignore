@@ -5,3 +5,5 @@ wrangler.test.jsonc
 quiz-*.md
 eurth-quiz.zip
 local-test/
+staff/dist/
+staff/.astro/

@@ -13,7 +13,15 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "eurth-quiz", "database_id": "81d96ef5-21b8-4fb0-ada2-99eb7fbe730a" }
   ],
-  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }],
+  // The staff pages (staff/), built with @eurth/style before each deploy. The Worker answers the
+  // addresses below first, so only staff get the editor; other files are plain assets.
+  "build": { "command": "npm run build" },
+  "assets": {
+    "directory": "staff/dist",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "run_worker_first": ["/", "/login", "/callback", "/api/*", "/staff", "/staff/*"]
+  },
   "observability": { "enabled": true, "traces": { "enabled": true } }
   // Secrets, set with: npx wrangler secret put DISCOURSE_CONNECT_SECRET (sign-in) and DISCOURSE_BADGE_KEY (badges)
 }

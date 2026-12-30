@@ -1,0 +1,14 @@
+---
+import Editor from '../../Editor.svelte';
+import StaffPage from '../../StaffPage.astro';
+---
+
+<StaffPage title="Quiz editor">
+  <div class="eu-stack">
+    <header class="eu-intro">
+      <h1>Quiz editor</h1>
+      <p class="eu-lead">Write the quiz, check it in the preview, then publish it. Members see nothing until you do.</p>
+    </header>
+    <Editor client:load />
+  </div>
+</StaffPage>

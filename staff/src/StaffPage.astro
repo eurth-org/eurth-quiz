@@ -1,0 +1,17 @@
+---
+// Every staff page: the shell of @eurth/style, out of search engines, with the one thing the
+// quiz does differently from the tools said in the footer.
+import { faUserLock } from '@fortawesome/free-solid-svg-icons';
+import Page from '@eurth/style/components/Page.astro';
+import ThanksItem from '@eurth/style/components/ThanksItem.astro';
+import { site } from '../eurth.config.mjs';
+
+const { title } = Astro.props as { title: string };
+---
+
+<Page site={site} title={title} noindex>
+  <slot />
+  <ThanksItem slot="thanks" icon={faUserLock}>
+    The quiz is the exception to the promises below: it needs your eurth.org account, keeps one sign-in cookie for 30 days, and saves quizzes and scores on its own server.
+  </ThanksItem>
+</Page>

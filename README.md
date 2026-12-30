@@ -1,9 +1,10 @@
 # Big Fat Quiz of Eurth
 
-A quiz inside a topic on [eurth.org](https://eurth.org). It has two parts:
+A quiz inside a topic on [eurth.org](https://eurth.org). It has three parts:
 
 1. **The component** (`about.json`, `settings.yml`, `common/`, `javascripts/`) shows the quiz in the topic. You switch it on or off in the Discourse admin panel. No rebuild.
 2. **The server** (`src/`, `schema.sql`, `wrangler.jsonc`) is a Cloudflare Worker at `quiz.eurth.org` with a D1 database. It keeps the right answers secret, checks the answers and saves the scores.
+3. **The staff pages** (`staff/`) are the quiz editor at `quiz.eurth.org/staff`, built with Astro and Svelte from [eurth-style](https://github.com/eurth-org/eurth-style).
 
 ## Rules of the game
 
@@ -78,6 +79,15 @@ Geography: ![Map of Eurth](https://eurth.org/uploads/.../geography.jpg)
 - **Correct the live quiz:** repairs a mistake and counts all saved scores again.
 - **Remove my own scores:** for staff who tested the live quiz.
 
+## The staff pages
+
+They follow the [handbook of eurth-style](https://github.com/eurth-org/eurth-style/blob/main/HANDBOOK.md). The header, the footer, the layout and the buttons are imported from `@eurth/style`, never copied, and there are no styles in `staff/`: a new look arrives with the next deploy.
+
+- `npm run build` makes `staff/dist`. Wrangler does this by itself before `dev` and `deploy`.
+- `npm run check` checks the types. `npm run images` makes the icons and the sharing image again.
+- The server opens the editor only for staff who signed in during the last 24 hours. Everybody else gets the sign-in or the page "Staff only".
+- Two differences from the public tools: the preview may show pictures from the forum, and no other site may frame the page.
+
 ## Badges
 
 The server awards badges on the forum after the last page of a level. The player does not wait for it. If the forum does not answer, the server tries again every 15 minutes. The staff page shows how many badges are given, how many failed, and the error.
@@ -112,11 +122,11 @@ To delete one member: `npx wrangler d1 execute eurth-quiz --remote --command "DE
 
 ## Test
 
-`npm test` checks the reader, the scoring and the rules for the badges.
+`npm run build`, then `npm test`: it checks the reader, the scoring and the rules for the badges, and the style rules of the staff pages (contrast, security headers, nothing stored in the browser).
 
 ## Release
 
 1. Update [roadmap.md](roadmap.md) in the same commit as the change.
-2. `npm test`.
+2. `npm run build`, `npm run check` and `npm test`.
 3. Changed `schema.sql`? Run it on the live database first.
-4. `npx wrangler deploy` for the server. For the component: raise `theme_version` in `about.json`, push, and update it in the admin panel.
+4. `npm run deploy` for the server and the staff pages. It takes the newest `@eurth/style` 1.x first; commit `package-lock.json` if it changed. For the component: raise `theme_version` in `about.json`, push, and update it in the admin panel.

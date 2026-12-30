@@ -4,7 +4,24 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "test": "node --test server-test/*.test.js"
+    "build": "astro build --root staff",
+    "check": "astro check --root staff && svelte-check --workspace staff --tsconfig ./tsconfig.json",
+    "test": "node --test server-test/*.test.js && vitest run --root staff",
+    "images": "node staff/make-images.mjs",
+    "deploy": "npm update @eurth/style && wrangler deploy"
   },
-  "devDependencies": { "wrangler": "^4" }
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "svelte-check": "^4.8.2",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2",
+    "wrangler": "^4"
+  },
+  "dependencies": {
+    "@astrojs/svelte": "^9.1.7",
+    "@eurth/style": "github:eurth-org/eurth-style#semver:^1",
+    "@fortawesome/free-solid-svg-icons": "^7.3.1",
+    "astro": "^7.5.5",
+    "svelte": "^5.64.0"
+  }
 }

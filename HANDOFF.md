@@ -26,6 +26,7 @@ For the Claude Code session that takes over this repo. Read `README.md` first: i
 - `src/auth.js` has the sign-in and the signed cookie. The cookie works from the topic because both hosts are on eurth.org.
 - `src/worker.js` has the API. The clock is `started_at` in `attempts`; `ms` is set with the last page. `position` in the UPDATE stops double answers.
 - The browser gets a page only after the page before it is saved. Keep it so: it is the anti-cheat rule.
+- `staff/` is the quiz editor, built from `@eurth/style`. Import its parts, write no styles. `src/worker.js` decides who gets the page.
 - `about.json` lists the icons. A new icon name must be added there, or it stays empty.
 - The table `scores` in D1 is from the first version. It is empty and not used. Ask the forum admin before you delete it.
 
@@ -42,4 +43,4 @@ For the Claude Code session that takes over this repo. Read `README.md` first: i
 
 ## Browser test
 
-`local-test/` is not in git. Run `bash local-test/run2.sh` (about 40 seconds; needs Google Chrome and uv). It starts a stand-in for the forum (`forum.mjs`) and a local Worker. Then it runs the browser test (`e2e2.py`, 58 checks) and the badge test (`badges.test.mjs`, 11 checks).
+`local-test/` is not in git. Run `bash local-test/run2.sh` (about 40 seconds; needs Google Chrome and uv). It starts a stand-in for the forum (`forum.mjs`) and a local Worker. Then it runs the browser test (`e2e2.py`, 58 checks) and the badge test (`badges.test.mjs`, 11 checks). `bash local-test/staff.sh` checks the editor: accessibility in both themes, buttons, windows, headers. Run them one after the other, they use the same ports.

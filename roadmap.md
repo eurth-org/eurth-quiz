@@ -6,6 +6,14 @@
 - Test on the forum as a normal member, on a phone, and with the theme Horizon.
 - Replace the old link `bit.ly/bfq-eurth` in two posts: [December 2026](https://eurth.org/t/december-2026-whats-coming/18341/1) and [Working towards a Renaissance](https://eurth.org/t/working-towards-a-renaissance/6122/70).
 
+## Staff pages (30 December 2026)
+
+- The quiz editor follows eurth-style: the Eurth header and footer, light and Night, cards, and the switch between them.
+- The preview shows the quiz page by page, with the header picture of each category and the description of every picture.
+- Questions such as "Publish as a new edition?" are windows in the page. Unsaved text is not lost without a warning.
+- "Staff only" and "Sign-in failed" have the same look.
+- No inline scripts without a hash: the security rules of the pages are stricter.
+
 ## Component 1.3.0 (29 December 2026)
 
 - Confetti after the last page of a level. More right answers give more confetti; everything right gives an overload.
